@@ -1,12 +1,15 @@
 import { Box } from '@rocket.chat/fuselage';
 import type { DragEvent, MouseEvent } from 'react';
 import { memo, useMemo } from 'react';
+import { ErrorBoundary } from 'react-error-boundary';
+import { useTranslation } from 'react-i18next';
 
 import { PaneContext } from './PaneContext';
 import type { GroupActions } from './PaneGroup';
 import PaneView from './PaneView';
 import type { Bounds } from './layout';
 import { VIEW_DRAG_TYPE, parseView } from './views';
+import GenericError from '../../../components/GenericError';
 
 // The room's own header is the only <header> outside the message list. It becomes draggable on first press.
 const roomHeader = (target: EventTarget) => {
@@ -26,6 +29,7 @@ type PaneBodyProps = {
  * so moving a room to another pane keeps it mounted instead of loading it again.
  */
 const PaneBody = ({ view, bounds, focused, actions }: PaneBodyProps) => {
+	const { t } = useTranslation();
 	const { onFocus, onClose, onPopOut } = actions;
 	const { width } = bounds;
 	const pane = useMemo(
@@ -53,7 +57,13 @@ const PaneBody = ({ view, bounds, focused, actions }: PaneBodyProps) => {
 			data-pane-view={view}
 		>
 			<PaneContext.Provider value={pane}>
-				<PaneView view={view} width={width} onClose={onClose} />
+				<ErrorBoundary
+					fallbackRender={({ resetErrorBoundary }) => (
+						<GenericError icon='circle-exclamation' buttonTitle={t('Retry')} buttonAction={() => resetErrorBoundary()} />
+					)}
+				>
+					<PaneView view={view} width={width} onClose={onClose} />
+				</ErrorBoundary>
 			</PaneContext.Provider>
 		</Box>
 	);
