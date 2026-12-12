@@ -24,12 +24,11 @@ export const processMessageEditing = async (
 
 	try {
 		chat.composer?.clear();
+		await chat.currentEditingMessage.stop();
 		await chat.data.updateMessage({ ...message, _id: mid }, previewUrls);
 	} catch (error) {
 		dispatchToastMessage({ type: 'error', message: error });
 	}
-
-	chat.currentEditingMessage.stop();
 
 	return true;
 };

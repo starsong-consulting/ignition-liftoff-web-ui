@@ -168,7 +168,6 @@ const MessageBox = ({
 			const reset = await chat.currentEditingMessage.reset();
 
 			if (!reset) {
-				await chat.currentEditingMessage.cancel();
 				await chat.currentEditingMessage.stop();
 			}
 

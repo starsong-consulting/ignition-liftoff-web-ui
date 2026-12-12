@@ -33,35 +33,26 @@ export class CurrentEditingMessage {
 		});
 	};
 
-	public stop = async () => {
-		await this.runExclusive(async () => {
-			if (!this.chat.composer || !this.mid) {
-				return;
-			}
-
-			const message = await this.chat.data.findMessageByID(this.mid);
-			const draft = this.chat.composer.text;
-
-			if (draft === message?.msg) {
-				await this.chat.data.discardDraft(this.mid);
-			} else {
-				await this.chat.data.saveDraft(this.mid, (await this.chat.data.getDraft(this.mid)) || draft);
-			}
-
-			this.chat.composer.setEditingMode(false);
-			this.mid = undefined;
-			clearHighlightMessage();
-		});
-	};
-
-	public cancel = async () => {
+	public stop = async ({ switching = false } = {}) => {
 		await this.runExclusive(async () => {
 			if (!this.mid) {
 				return;
 			}
 
-			await this.chat.data.discardDraft(this.mid);
-			this.chat.composer?.setText((await this.chat.data.getDraft(undefined)) ?? '');
+			// Only switching between edits can leave an unfinished draft for this message.
+			const draft = switching ? this.chat.composer?.text : undefined;
+			if (draft !== undefined && draft !== (await this.chat.data.findMessageByID(this.mid))?.msg) {
+				await this.chat.data.saveDraft(this.mid, draft);
+			} else {
+				await this.chat.data.discardDraft(this.mid);
+			}
+
+			this.mid = undefined;
+			this.chat.composer?.setEditingMode(false);
+			clearHighlightMessage();
+			if (!switching) {
+				this.chat.composer?.setText((await this.chat.data.getDraft(undefined)) ?? '');
+			}
 		});
 	};
 

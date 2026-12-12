@@ -179,7 +179,6 @@ export const sendMessage = async (
 
 		try {
 			if (await chat.flows.processMessageEditing({ ...originalMessage, msg: '' }, previewUrls)) {
-				chat.currentEditingMessage.stop();
 				return false;
 			}
 

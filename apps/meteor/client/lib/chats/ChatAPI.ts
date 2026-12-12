@@ -144,7 +144,6 @@ export type ChatAPI = {
 		getMID(): string | undefined;
 		reset(): Promise<boolean>;
 		stop(): Promise<void>;
-		cancel(): Promise<void>;
 	};
 
 	readonly emojiPicker: {

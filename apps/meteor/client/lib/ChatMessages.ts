@@ -66,7 +66,6 @@ export class ChatMessages implements ChatAPI {
 				}
 
 				if (lastMessage) {
-					await this.data.saveDraft(undefined, this.composer.text);
 					await this.messageEditing.editMessage(lastMessage);
 				}
 
@@ -86,7 +85,6 @@ export class ChatMessages implements ChatAPI {
 				return;
 			}
 
-			await this.currentEditingMessage.cancel();
 			await this.currentEditingMessage.stop();
 		},
 		toNextMessage: async () => {
@@ -109,27 +107,36 @@ export class ChatMessages implements ChatAPI {
 				return;
 			}
 
-			await this.currentEditingMessage.cancel();
 			await this.currentEditingMessage.stop();
 		},
 		editMessage: async (message: IMessage, { cursorAtStart = false }: { cursorAtStart?: boolean } = {}) => {
-			this.composer?.uploads.clear();
-			const text = (await this.data.getDraft(message._id)) || message.attachments?.[0]?.description || message.msg;
-
-			await this.currentEditingMessage.stop();
-
-			if (!this.composer || !(await this.data.canUpdateMessage(message))) {
+			const { composer } = this;
+			if (!composer || !(await this.data.canUpdateMessage(message))) {
 				return;
 			}
 
+			if (this.currentEditingMessage.getMID()) {
+				await this.currentEditingMessage.stop({ switching: true });
+			} else {
+				await this.data.saveDraft(undefined, composer.text);
+			}
+			const text = (await this.data.getDraft(message._id)) || message.attachments?.[0]?.description || message.msg;
+			if (this.composer !== composer) {
+				return;
+			}
+
+			composer.uploads.clear();
+
 			this.currentEditingMessage.setMID(message._id);
 			setHighlightMessage(message._id);
-			this.composer.setEditingMode(true);
-
-			this.composer.setText(text);
-			cursorAtStart && this.composer.setCursorToStart();
-			!cursorAtStart && this.composer.setCursorToEnd();
-			this.composer.focus();
+			composer.setEditingMode(true);
+			composer.setText(text);
+			if (cursorAtStart) {
+				composer.setCursorToStart();
+			} else {
+				composer.setCursorToEnd();
+			}
+			composer.focus();
 		},
 	};
 
@@ -182,7 +189,6 @@ export class ChatMessages implements ChatAPI {
 	public async release() {
 		if (this.currentEditingMessage.getMID()) {
 			if (!this.tmid) {
-				await this.currentEditingMessage.cancel();
 				await this.currentEditingMessage.stop();
 			}
 			this.composer?.clear();
