@@ -162,11 +162,8 @@ function createDeleteQuery({
 }
 
 const openRoom = (typeName: string, record: OpenedRoom) => {
-	if (record.ready === true && record.streamActive === true) {
-		return;
-	}
-
-	if (record.streamActive === true) {
+	// The route and pane can open the same room before its subscription is acknowledged.
+	if (record.ready) {
 		return;
 	}
 
@@ -193,13 +190,11 @@ const openRoom = (typeName: string, record: OpenedRoom) => {
 					const subscription = Subscriptions.state.find(({ rid }) => rid === record.rid);
 					const isNew = !Messages.state.find((record) => record._id === msg._id && record.temp !== true);
 
-					// Measure and log message receive delay for messages
-					if (msg.ts) {
-						const receiveDelay = Date.now() - new Date(msg.ts).getTime();
-
-						// Log warning if delay is significant (>2 seconds)
-						if (receiveDelay > 2000) {
-							console.warn(`[Message Delivery] High delay detected: ${receiveDelay}ms. Possible network or backend issue.`);
+					// Reactions and thread updates keep the original message timestamp.
+					if (isNew && msg._updatedAt) {
+						const age = Date.now() - new Date(msg._updatedAt).getTime();
+						if (age > 2000) {
+							console.warn(`[Message Delivery] First received ${age}ms after the last server update.`);
 						}
 					}
 
@@ -277,9 +272,18 @@ const openRoom = (typeName: string, record: OpenedRoom) => {
 
 	const [streamRoomMessages] = streams;
 
-	void streamRoomMessages.ready().then(() => {
-		setPropertyByRid(record.rid, 'streamActive', true);
-	});
+	void streamRoomMessages.ready().then(
+		() => {
+			if (record.ready) {
+				setPropertyByRid(record, 'streamActive', true);
+			}
+		},
+		(error: unknown) => {
+			record.stream?.stop();
+			record.ready = false;
+			console.error('Failed to subscribe to room messages', error);
+		},
+	);
 
 	record.stream = {
 		stop: () => {
