@@ -1,11 +1,12 @@
 import { css } from '@rocket.chat/css-in-js';
-import { Box, Icon, IconButton } from '@rocket.chat/fuselage';
+import { Box, IconButton } from '@rocket.chat/fuselage';
 import type { DragEvent, KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { VIEW_DRAG_TYPE, parseView } from './views';
 import { getSubscriptionUnreadData } from '../../../../lib/getSubscriptionUnreadData';
 import { RoomIcon } from '../../../components/RoomIcon';
+import { TabGlyph } from '../../../components/RoomIcon/TabGlyph';
 import { roomCoordinator } from '../../../lib/rooms/roomCoordinator';
 import { Rooms, Subscriptions } from '../../../stores';
 
@@ -34,13 +35,11 @@ const tabStyle = css`
 	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	height: 28px;
-	margin-block-start: 6px;
-	padding-inline: 10px 4px;
-	min-width: 72px;
+	gap: 4px;
+	height: 100%;
+	padding-inline: 6px;
+	min-width: 100px;
 	max-width: 220px;
-	border-radius: 6px 6px 0 0;
 	color: var(--rcx-color-font-hint);
 	cursor: grab;
 	user-select: none;
@@ -50,19 +49,32 @@ const tabStyle = css`
 		color: var(--rcx-color-font-default);
 	}
 
-	& .pane-tab__close {
+	& .pane-tab__name {
+		font-size: 13px;
+		letter-spacing: -0.15px;
+	}
+
+	&[aria-selected='false'] .pane-tab__close {
+		position: absolute;
+		inset-inline-end: 2px;
 		visibility: hidden;
 	}
 
-	&:hover .pane-tab__close,
-	&[aria-selected='true'] .pane-tab__close,
-	& .pane-tab__close:focus-visible {
+	&[aria-selected='false']:hover .pane-tab__close {
 		visibility: visible;
+		background-color: color-mix(in srgb, var(--rcx-color-surface-room) 55%, var(--pane-strip));
+		box-shadow: 0 0 0 2px var(--pane-strip);
+	}
+
+	&[aria-selected='false']:hover .pane-tab__close:hover {
+		background-color: var(--pane-strip);
 	}
 
 	/* The active tab is the front of its pane: the room's own surface, full-strength text and a bar along its top,
 	   blue in the focused pane and neutral in the others. */
 	&[aria-selected='true'] {
+		min-width: 126px;
+		padding-inline-end: 3px;
 		background: var(--rcx-color-surface-room);
 		color: var(--rcx-color-font-default);
 		font-weight: 600;
@@ -135,8 +147,8 @@ const PaneTab = ({ rid, active, onActivate, onClose }: TabProps) => {
 			onKeyDown={(event: KeyboardEvent) => (event.key === 'Enter' || event.key === ' ') && onActivate(rid)}
 			title={name}
 		>
-			{thread ? <Icon name='thread' size='x16' /> : room && <RoomIcon room={room} />}
-			<Box is='span' withTruncatedText flexGrow={1} fontScale='p2' style={{ fontWeight: 'inherit' }}>
+			{thread ? <TabGlyph name='thread' /> : room && <RoomIcon room={room} placement='tab' size='x12' />}
+			<Box is='span' className='pane-tab__name' withTruncatedText flexGrow={1} style={{ fontWeight: 'inherit' }}>
 				{name}
 			</Box>
 			{alert && !unread && <Box is='span' role='img' aria-label={t('Unread')} className={[unreadStyle, 'pane-tab__dot']} />}

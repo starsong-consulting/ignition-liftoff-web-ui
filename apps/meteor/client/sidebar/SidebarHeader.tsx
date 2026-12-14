@@ -16,7 +16,7 @@ const SidebarHeader = () => {
 
 	return (
 		<Box ref={ref} flexShrink={0}>
-			<NavBar aria-label='header' style={{ height: 'auto', minHeight: 44, paddingInline: 4 }}>
+			<NavBar aria-label='header' style={{ height: 34, paddingBlock: 0, paddingInline: 4 }}>
 				<NavBarGroup aria-label={t('History_navigation')}>
 					<NavBarItem title={t('Back_in_history')} onClick={() => navigate(-1)} icon='chevron-right' size='small' />
 					<NavBarItem title={t('Forward_in_history')} onClick={() => navigate(1)} icon='chevron-left' size='small' />

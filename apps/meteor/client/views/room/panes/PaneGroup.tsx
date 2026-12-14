@@ -2,7 +2,7 @@ import { css } from '@rocket.chat/css-in-js';
 import { Box, Icon } from '@rocket.chat/fuselage';
 import { GenericMenu } from '@rocket.chat/ui-client';
 import type { DragEvent } from 'react';
-import { memo } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import PaneTab from './PaneTab';
@@ -15,9 +15,18 @@ export const TAB_BAR_HEIGHT = 34;
 const tabBarStyle = css`
 	flex-shrink: 0;
 	height: ${TAB_BAR_HEIGHT}px;
-	padding-inline-start: 4px;
-	background: var(--rcx-color-surface-neutral);
+	--pane-strip: color-mix(in srgb, var(--rcx-color-stroke-highlight) 8%, var(--rcx-color-surface-neutral));
+	background: var(--pane-strip);
 	box-shadow: inset 0 -1px 0 var(--rcx-color-stroke-light);
+`;
+
+const stripStyle = css`
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
 `;
 
 export type GroupActions = {
@@ -41,6 +50,19 @@ const PaneGroup = ({ group, focused, multiple, actions }: PaneGroupProps) => {
 
 	const { t } = useTranslation();
 	const openMode = useOpenMode();
+	const strip = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const element = strip.current;
+		if (!element) {
+			return;
+		}
+
+		const reveal = () => element.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		const observer = new ResizeObserver(reveal);
+		observer.observe(element);
+		reveal();
+		return () => observer.disconnect();
+	}, [group.active, group.views]);
 	const items = [
 		...(group.views.length > 1
 			? [
@@ -97,7 +119,17 @@ const PaneGroup = ({ group, focused, multiple, actions }: PaneGroupProps) => {
 			data-pane-focused={focused}
 		>
 			<Box role='tablist' draggable display='flex' alignItems='flex-start' className={tabBarStyle}>
-				<Box display='flex' alignItems='flex-start' style={{ flex: 1, minWidth: 0, height: '100%', overflow: 'hidden', gap: 2 }}>
+				<Box
+					ref={strip}
+					display='flex'
+					alignItems='flex-start'
+					className={stripStyle}
+					onWheel={(event) => {
+						if (!event.deltaX && !event.shiftKey && !event.ctrlKey) {
+							event.currentTarget.scrollLeft += event.deltaY;
+						}
+					}}
+				>
 					{group.views.map((rid) => (
 						<PaneTab key={rid} rid={rid} active={rid === group.active} onActivate={onFocus} onClose={(view) => onClose([view])} />
 					))}

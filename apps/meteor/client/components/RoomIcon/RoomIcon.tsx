@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react';
 import { isValidElement } from 'react';
 
 import { OmnichannelRoomIcon } from './OmnichannelRoomIcon';
+import { TabGlyph, hasTabGlyph } from './TabGlyph';
 import { useRoomIcon } from '../../hooks/useRoomIcon';
 
 export const RoomIcon = ({
@@ -16,7 +17,7 @@ export const RoomIcon = ({
 	room: Pick<IRoom, 't' | 'prid' | 'teamMain' | 'uids' | 'u'>;
 	size?: ComponentProps<typeof Icon>['size'];
 	isIncomingCall?: boolean;
-	placement?: 'sidebar' | 'default';
+	placement?: 'sidebar' | 'default' | 'tab';
 }) => {
 	const iconPropsOrReactNode = useRoomIcon(room);
 
@@ -25,7 +26,14 @@ export const RoomIcon = ({
 	}
 
 	if (isOmnichannelRoom(room)) {
-		return <OmnichannelRoomIcon placement={placement} source={room.source} status={room.v?.status} size={size} />;
+		return (
+			<OmnichannelRoomIcon
+				placement={placement === 'tab' ? 'default' : placement}
+				source={room.source}
+				status={room.v?.status}
+				size={size}
+			/>
+		);
 	}
 
 	if (isValidElement<any>(iconPropsOrReactNode)) {
@@ -34,6 +42,10 @@ export const RoomIcon = ({
 
 	if (!iconPropsOrReactNode) {
 		return null;
+	}
+
+	if (placement === 'tab' && hasTabGlyph(iconPropsOrReactNode.name)) {
+		return <TabGlyph name={iconPropsOrReactNode.name} />;
 	}
 
 	return <Icon {...iconPropsOrReactNode} size={size} />;
