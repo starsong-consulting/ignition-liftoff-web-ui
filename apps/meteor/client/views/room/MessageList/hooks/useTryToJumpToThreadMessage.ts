@@ -7,9 +7,10 @@ import { RoomManager } from '../../../../lib/RoomManager';
 import { messagesQueryKeys } from '../../../../lib/queryKeys';
 import { mapMessageFromApi } from '../../../../lib/utils/mapMessageFromApi';
 import { useGoToRoom } from '../../hooks/useGoToRoom';
+import { useMessageJumpParameter } from '../../hooks/useMessageJumpParameter';
 
 const useTryToJumpToThreadMessage = (): void => {
-	const messageJumpParam = useSearchParameter('msg');
+	const messageJumpParam = useMessageJumpParameter();
 	const messageJumpContext = useSearchParameter('jumpContext');
 	const goToRoom = useGoToRoom();
 	const tab = useRouteParameter('tab');

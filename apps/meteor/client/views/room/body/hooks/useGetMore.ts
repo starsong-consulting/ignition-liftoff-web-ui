@@ -1,13 +1,13 @@
-import { useSearchParameter } from '@rocket.chat/ui-contexts';
 import { useCallback } from 'react';
 import { flushSync } from 'react-dom';
 
 import { withThrottling } from '../../../../../lib/utils/highOrderFunctions';
 import { RoomHistoryManager } from '../../../../lib/RoomHistoryManager';
 import { getBoundingClientRect } from '../../../../lib/scrolling';
+import { useMessageJumpParameter } from '../../hooks/useMessageJumpParameter';
 
 export const useGetMore = (rid: string, isJumpingToMessage: boolean) => {
-	const msgId = useSearchParameter('msg');
+	const msgId = useMessageJumpParameter();
 
 	const ref = useCallback(
 		(element: HTMLElement) => {

@@ -1,5 +1,6 @@
 import type { IRoom } from '@rocket.chat/core-typings';
-import { LayoutContext, useLayout, useSearchParameter } from '@rocket.chat/ui-contexts';
+import { LayoutContext, useLayout } from '@rocket.chat/ui-contexts';
+import { useQuery } from '@tanstack/react-query';
 import type { ReactNode, ContextType } from 'react';
 import { useMemo, memo, useEffect } from 'react';
 
@@ -14,6 +15,7 @@ import { useRoomRolesQuery } from '../../../hooks/useRoomRolesQuery';
 import { RoomHistoryManager, useRoomHistoryState } from '../../../lib/RoomHistoryManager';
 import { RoomManager } from '../../../lib/RoomManager';
 import { UserAction } from '../../../lib/UserAction';
+import { roomsQueryKeys } from '../../../lib/queryKeys';
 import { roomCoordinator } from '../../../lib/rooms/roomCoordinator';
 import ImageGalleryProvider from '../../../providers/ImageGalleryProvider';
 import { Rooms, Subscriptions } from '../../../stores';
@@ -21,6 +23,7 @@ import RoomNotFound from '../RoomNotFound';
 import RoomSkeleton from '../RoomSkeleton';
 import type { IRoomWithFederationOriginalName } from '../contexts/RoomContext';
 import { RoomContext } from '../contexts/RoomContext';
+import { useMessageJumpParameter } from '../hooks/useMessageJumpParameter';
 import { usePane } from '../panes/PaneContext';
 
 export type RoomProviderProps = {
@@ -49,7 +52,7 @@ const RoomProvider = ({ rid, children, embedded }: RoomProviderProps) => {
 	const embeddedLayout = useMemo(() => ({ ...layout, isEmbedded: true, showTopNavbarEmbeddedLayout: false }), [layout]);
 	const room = Rooms.use((state) => state.get(rid));
 
-	const messageJumpParam = useSearchParameter('msg');
+	const messageJumpParam = useMessageJumpParameter();
 
 	const subscritionFromLocal = Subscriptions.use((state) => state.find((record) => record.rid === rid));
 
@@ -110,14 +113,19 @@ const RoomProvider = ({ rid, children, embedded }: RoomProviderProps) => {
 		};
 	}, [rid, inPane, paneFocused]);
 
-	// Prefetch first batch of history in parallel with room metadata fetches, instead of waiting
-	// for RoomBody's scroll/resize observer in useGetMore to fire.
-	useEffect(() => {
-		if (!room || messageJumpParam || RoomHistoryManager.isLoaded(rid) || RoomHistoryManager.isLoading(rid)) {
-			return;
-		}
-		void RoomHistoryManager.getMore(rid);
-	}, [rid, room, messageJumpParam]);
+	// A failed first page leaves nothing to scroll, so retry without waiting for input in this pane.
+	useQuery({
+		queryKey: [...roomsQueryKeys.room(rid), 'initial-history'],
+		enabled: !!room && !messageJumpParam && !RoomHistoryManager.isLoaded(rid),
+		queryFn: async () => {
+			if (!RoomHistoryManager.isLoading(rid)) {
+				await RoomHistoryManager.getMoreIfIsEmpty(rid);
+			}
+			return null;
+		},
+		staleTime: 0,
+		retry: 2,
+	});
 
 	// Prefetch room roles alongside history so message rendering doesn't trigger a late fetch.
 	useRoomRolesQuery(rid, { enabled: !!room });
