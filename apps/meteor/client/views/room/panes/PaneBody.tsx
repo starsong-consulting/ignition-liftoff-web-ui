@@ -51,7 +51,16 @@ const PaneBody = ({ view, bounds, focused, actions }: PaneBodyProps) => {
 			display='flex'
 			minWidth={0}
 			style={{ position: 'absolute', left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height }}
-			onPointerDownCapture={() => !focused && onFocus(view)}
+			data-pane-focused={focused}
+			onPointerDownCapture={(event) => {
+				if (!focused) {
+					onFocus(view);
+				}
+				// The menu restores the element focused before it opened, which may belong to another pane.
+				if (event.button === 0 && event.target instanceof Element && roomHeader(event.target)) {
+					event.target.closest<HTMLButtonElement>('button[aria-haspopup]')?.focus({ preventScroll: true });
+				}
+			}}
 			onMouseDown={handleMouseDown}
 			onDragStart={handleDragStart}
 			data-pane-view={view}

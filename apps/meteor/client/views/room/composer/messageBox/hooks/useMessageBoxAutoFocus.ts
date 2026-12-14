@@ -18,7 +18,7 @@ export const useMessageBoxAutoFocus = (enabled: boolean): Ref<HTMLElement> => {
 				return;
 			}
 
-			if (target === node) {
+			if (!node || target === node || node.closest('[data-pane-focused="false"]')) {
 				return;
 			}
 			if (!((e.keyCode > 45 && e.keyCode < 91) || e.keyCode === 8)) {
@@ -38,7 +38,7 @@ export const useMessageBoxAutoFocus = (enabled: boolean): Ref<HTMLElement> => {
 				return;
 			}
 
-			node?.focus();
+			node.focus();
 		};
 
 		document.addEventListener('keydown', handleKeyDown);
@@ -50,18 +50,9 @@ export const useMessageBoxAutoFocus = (enabled: boolean): Ref<HTMLElement> => {
 
 	return useCallback(
 		(node: HTMLElement | null) => {
-			if (!node) {
-				return;
-			}
-
-			ref.current = node;
-
-			if (!enabled) {
-				return;
-			}
-
-			if (ref.current) {
-				ref.current.focus();
+			ref.current = node ?? undefined;
+			if (enabled && node && !node.closest('[data-pane-focused="false"]')) {
+				node.focus();
 			}
 		},
 		[enabled, ref],
