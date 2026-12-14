@@ -17,7 +17,8 @@ const useTab = (view: string) => {
 	const roomName = source ? roomCoordinator.getRoomName(source.t, source) || rid : rid;
 
 	return {
-		room,
+		// The subscription identifies which DM participant is the signed-in user.
+		room: source,
 		thread: !!tmid,
 		name: tmid ? t('Panes_Thread_in__roomName__', { roomName }) : roomName,
 		unread: subscription?.unread ?? 0,
