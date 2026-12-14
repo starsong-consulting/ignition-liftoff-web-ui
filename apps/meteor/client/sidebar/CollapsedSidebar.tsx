@@ -1,25 +1,65 @@
 import { FocusScope } from '@react-aria/focus';
-import { Box, NavBarItem } from '@rocket.chat/fuselage';
-import { useUser } from '@rocket.chat/ui-contexts';
+import { Badge, Box, NavBarItem } from '@rocket.chat/fuselage';
+import { GenericMenu } from '@rocket.chat/ui-client';
+import type { To } from '@rocket.chat/ui-contexts';
+import { useRouter, useUser, useUserSubscriptions } from '@rocket.chat/ui-contexts';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import tinykeys from 'tinykeys';
 
 import SidebarToggleIcon from './SidebarToggleIcon';
 import { toggleSidebar } from './sidebarLayout';
+import { getSubscriptionUnreadData } from '../../lib/getSubscriptionUnreadData';
+import { RoomIcon } from '../components/RoomIcon';
+import { roomCoordinator } from '../lib/rooms/roomCoordinator';
 import NavBarItemCreateNew from '../navbar/NavBarPagesGroup/NavBarItemCreateNew';
 import NavBarItemDirectoryPage from '../navbar/NavBarPagesGroup/NavBarItemDirectoryPage';
 import NavBarItemHomePage from '../navbar/NavBarPagesGroup/NavBarItemHomePage';
 import NavBarSearch from '../navbar/NavBarSearch';
 import { UserMenu } from '../navbar/NavBarSettingsToolbar';
 import PaneLayoutMenu from '../navbar/PaneLayoutMenu';
+import { usePaneSummary } from '../views/room/panes/bus';
 
 export const COLLAPSED_SIDEBAR_WIDTH = 48;
+
+const openRooms = { open: { $ne: false }, archived: { $ne: true } };
+
+const useUnreadRooms = () => {
+	const { t } = useTranslation();
+	const router = useRouter();
+	const { openViews } = usePaneSummary();
+	const subscriptions = useUserSubscriptions(openRooms);
+	return subscriptions.flatMap((room) => {
+		if (openViews.has(room.rid)) {
+			return [];
+		}
+		const { highlightUnread, showUnread, unreadCount, unreadVariant } = getSubscriptionUnreadData(room, t);
+		if (!highlightUnread && !showUnread) {
+			return [];
+		}
+		const path = roomCoordinator.getRouteLink(room.t, room);
+		if (!path) {
+			return [];
+		}
+		const name = roomCoordinator.getRoomName(room.t, room) || room.rid;
+		return [
+			{
+				id: room.rid,
+				content: name,
+				textValue: name,
+				status: <RoomIcon room={room} />,
+				addon: showUnread && <Badge variant={unreadVariant}>{unreadCount.total}</Badge>,
+				onClick: () => router.navigate(path as To),
+			},
+		];
+	});
+};
 
 /** The collapsed sidebar: one column of icons for the pages, room search, layouts and the user menu. */
 const CollapsedSidebar = () => {
 	const { t } = useTranslation();
 	const user = useUser();
+	const unreadRooms = useUnreadRooms();
 	const [searching, setSearching] = useState(false);
 
 	useEffect(
@@ -54,6 +94,14 @@ const CollapsedSidebar = () => {
 				aria-pressed={false}
 				onClick={toggleSidebar}
 			/>
+			{unreadRooms.length > 0 && (
+				<Box position='relative'>
+					<GenericMenu icon='bell' title={`${t('Unread_Rooms')} (${unreadRooms.length})`} placement='right-start' items={unreadRooms} />
+					<Box position='absolute' style={{ top: -4, right: -5, pointerEvents: 'none' }}>
+						<Badge variant='primary'>{unreadRooms.length}</Badge>
+					</Box>
+				</Box>
+			)}
 			<NavBarItemHomePage title={t('Home')} />
 			<NavBarItemDirectoryPage title={t('Directory')} />
 			<NavBarItemCreateNew placement='right-start' />

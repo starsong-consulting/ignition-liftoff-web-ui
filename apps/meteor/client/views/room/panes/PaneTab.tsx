@@ -4,6 +4,7 @@ import type { DragEvent, KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { VIEW_DRAG_TYPE, parseView } from './views';
+import { getSubscriptionUnreadData } from '../../../../lib/getSubscriptionUnreadData';
 import { RoomIcon } from '../../../components/RoomIcon';
 import { roomCoordinator } from '../../../lib/rooms/roomCoordinator';
 import { Rooms, Subscriptions } from '../../../stores';
@@ -13,6 +14,7 @@ const useTab = (view: string) => {
 	const { rid, tmid } = parseView(view);
 	const subscription = Subscriptions.use((state) => state.find((record) => record.rid === rid));
 	const room = Rooms.use((state) => state.get(rid));
+	const activity = subscription && getSubscriptionUnreadData(subscription, t);
 	const source = subscription ?? room;
 	const roomName = source ? roomCoordinator.getRoomName(source.t, source) || rid : rid;
 
@@ -21,8 +23,9 @@ const useTab = (view: string) => {
 		room: source,
 		thread: !!tmid,
 		name: tmid ? t('Panes_Thread_in__roomName__', { roomName }) : roomName,
-		unread: subscription?.unread ?? 0,
-		mentioned: !!(subscription?.userMentions || subscription?.groupMentions),
+		unread: activity?.showUnread ? activity.unreadCount.total : 0,
+		alert: activity?.highlightUnread,
+		mentioned: !subscription?.hideMentionStatus && !!(activity?.unreadCount.mentions || activity?.unreadCount.groupMentions),
 	};
 };
 
@@ -91,6 +94,13 @@ const unreadStyle = css`
 	color: var(--rcx-color-font-pure-white);
 	background: var(--rcx-color-badge-background-level-2);
 
+	&.pane-tab__dot {
+		min-width: 8px;
+		height: 8px;
+		padding: 0;
+		background: var(--rcx-color-stroke-highlight);
+	}
+
 	&.pane-tab__unread--mention {
 		background: var(--rcx-color-badge-background-level-4);
 	}
@@ -106,7 +116,7 @@ type TabProps = {
 /** One room or thread in a pane's tab bar; it can be dragged onto other panes. */
 const PaneTab = ({ rid, active, onActivate, onClose }: TabProps) => {
 	const { t } = useTranslation();
-	const { room, name, unread, mentioned, thread } = useTab(rid);
+	const { room, name, unread, alert, mentioned, thread } = useTab(rid);
 
 	const handleDragStart = (event: DragEvent<HTMLElement>) => {
 		event.dataTransfer.setData(VIEW_DRAG_TYPE, rid);
@@ -129,6 +139,7 @@ const PaneTab = ({ rid, active, onActivate, onClose }: TabProps) => {
 			<Box is='span' withTruncatedText flexGrow={1} fontScale='p2' style={{ fontWeight: 'inherit' }}>
 				{name}
 			</Box>
+			{alert && !unread && <Box is='span' role='img' aria-label={t('Unread')} className={[unreadStyle, 'pane-tab__dot']} />}
 			{unread > 0 && (
 				<Box is='span' fontScale='c2' className={[unreadStyle, mentioned && 'pane-tab__unread--mention'].filter(Boolean)}>
 					{unread > 99 ? '99+' : unread}

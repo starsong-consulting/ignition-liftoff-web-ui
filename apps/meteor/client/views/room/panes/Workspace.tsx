@@ -12,7 +12,7 @@ import DropLayer, { isRoomDrag } from './DropLayer';
 import PaneBody from './PaneBody';
 import type { GroupActions } from './PaneGroup';
 import PaneGroup, { TAB_BAR_HEIGHT } from './PaneGroup';
-import { getOpenMode, paneCommands, publishPaneSummary } from './bus';
+import { emptySummary, getOpenMode, paneCommands, publishPaneSummary } from './bus';
 import type { Divider, Placement } from './layout';
 import { allViews, project } from './layout';
 import type { Target, WorkspaceAction } from './state';
@@ -100,12 +100,12 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 		[layout, focused, size.width, size.height],
 	);
 
-	const viewCount = allViews(layout).length;
 	const paneCount = projection?.visible.length ?? 0;
 	useEffect(() => {
-		publishPaneSummary({ views: viewCount, panes: paneCount });
-	}, [viewCount, paneCount]);
-	useEffect(() => () => publishPaneSummary({ views: 0, panes: 0 }), []);
+		const openViews = new Set(allViews(layout));
+		publishPaneSummary({ views: openViews.size, panes: paneCount, openViews });
+	}, [layout, paneCount]);
+	useEffect(() => () => publishPaneSummary(emptySummary), []);
 	useEffect(() => paneCommands.on('action', (action) => apply(action)), [apply]);
 
 	const [dragging, setDragging] = useState(false);
