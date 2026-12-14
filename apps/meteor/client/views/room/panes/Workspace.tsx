@@ -114,6 +114,17 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 		const start = (event: DragEvent) => {
 			if (isRoomDrag(event)) {
 				window.setTimeout(() => setDragging(true), 0);
+				return;
+			}
+
+			// Native URL drags can leave the Windows desktop client unresponsive.
+			if (
+				window.RocketChatDesktop &&
+				navigator.platform.startsWith('Win') &&
+				event.target instanceof HTMLAnchorElement &&
+				event.target.closest('.messages-box, [data-id]')
+			) {
+				event.preventDefault();
 			}
 		};
 		const stop = () => setDragging(false);

@@ -13,7 +13,11 @@ import { Subscriptions } from '../../../stores';
 export const roomFromHref = (href: string): string | undefined => {
 	let pathname: string;
 	try {
-		pathname = new URL(href, window.location.href).pathname;
+		const url = new URL(href, window.location.href);
+		if (url.origin !== window.location.origin) {
+			return undefined;
+		}
+		pathname = url.pathname;
 	} catch {
 		return undefined;
 	}
