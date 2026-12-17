@@ -75,11 +75,14 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 			replace(next);
 			// A thread pane leaves the address alone, so the room it belongs to is not pulled back into focus.
 			const { rid, tmid } = parseView(next.focused ?? '');
-			if (navigate && next.focused && !tmid && rid !== routedRef.current) {
+			if (action.type === 'close' && !next.layout) {
+				window.localStorage.setItem(storageKey(userId), JSON.stringify(next));
+				router.navigate({ name: 'home' }, { replace: true });
+			} else if (navigate && next.focused && !tmid && rid !== routedRef.current) {
 				goToRoom(router, rid);
 			}
 		},
-		[router],
+		[router, userId],
 	);
 
 	useEffect(() => {
