@@ -147,6 +147,9 @@ const SidebarRegion = () => {
 				{customized && (
 					<Box
 						role='separator'
+						aria-valuemin={COLLAPSED_SIDEBAR_WIDTH}
+						aria-valuemax={SIDEBAR_MAX_WIDTH}
+						aria-valuenow={collapsed ? COLLAPSED_SIDEBAR_WIDTH : (width ?? region.current?.offsetWidth ?? SIDEBAR_MIN_WIDTH)}
 						tabIndex={0}
 						aria-orientation='vertical'
 						aria-label={t('Sidebar_resize')}

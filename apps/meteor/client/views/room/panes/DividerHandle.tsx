@@ -59,6 +59,7 @@ const DividerHandle = ({ divider, onResize }: DividerHandleProps) => {
 	return (
 		<Box
 			role='separator'
+			aria-valuenow={Math.round(100 * divider.split.sizes.slice(0, divider.index + 1).reduce((sum, size) => sum + size, 0))}
 			tabIndex={0}
 			className={handleStyle}
 			aria-orientation={horizontal ? 'vertical' : 'horizontal'}
