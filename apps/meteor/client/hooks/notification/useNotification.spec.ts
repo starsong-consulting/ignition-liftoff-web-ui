@@ -182,6 +182,27 @@ describe('useNotification', () => {
 		});
 	});
 
+	it('targets the notified reply instead of reusing the previous room’s message jump', async () => {
+		const navigate = jest.fn();
+		const focus = jest.spyOn(window, 'focus').mockImplementation(() => undefined);
+		try {
+			const { result } = renderHook(() => useNotification(), {
+				wrapper: mockAppRoot()
+					.withRouter({ navigate, getSearchParameters: () => ({ msg: 'previous', jumpContext: 'jumpToUnread', layout: 'embedded' }) })
+					.build(),
+			});
+			await result.current(buildPayload('threadId'));
+			MockNotification.instances[0].onclick?.();
+			expect(navigate).toHaveBeenCalledWith({
+				pattern: '/channel/:name/:tab?/:context?',
+				params: { name: 'roomName', tab: 'thread', context: 'threadId' },
+				search: { msg: 'msgId', layout: 'embedded' },
+			});
+		} finally {
+			focus.mockRestore();
+		}
+	});
+
 	describe('quick reply', () => {
 		it('includes tmid in the sendMessage payload when the notification is for a thread message', async () => {
 			const { result } = renderHook(() => useNotification(), {

@@ -85,10 +85,9 @@ const RoomToolboxProvider = ({ children }: RoomToolboxProviderProps) => {
 	const routeTabParameter = useRouteParameter('tab');
 	const context = pane ? paneTab.context : routeContext;
 
-	// A link that names a tab (a thread, the members list) opens it in the focused pane, then leaves the address plain again.
-	const paneFocused = !!pane?.focused && !pane.thread;
+	// Leave the link intact until the destination pane can open its tab.
 	useEffect(() => {
-		if (!paneFocused || !routeTabParameter) {
+		if (!pane?.ownsRoute || !routeTabParameter) {
 			return;
 		}
 		setPaneTab({ tab: routeTabParameter, context: routeContext });
@@ -99,7 +98,7 @@ const RoomToolboxProvider = ({ children }: RoomToolboxProviderProps) => {
 				{ replace: true },
 			);
 		}
-	}, [paneFocused, routeTabParameter, routeContext, router]);
+	}, [pane?.ownsRoute, routeTabParameter, routeContext, router]);
 
 	const coreRoomActions = useCoreRoomActions();
 	const appsRoomActions = useAppsRoomActions();

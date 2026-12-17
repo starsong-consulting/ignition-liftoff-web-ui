@@ -1,6 +1,7 @@
 import { Box } from '@rocket.chat/fuselage';
+import { useRouter } from '@rocket.chat/ui-contexts';
 import type { DragEvent, MouseEvent } from 'react';
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useSyncExternalStore } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +11,7 @@ import PaneView from './PaneView';
 import type { Bounds } from './layout';
 import { VIEW_DRAG_TYPE, parseView } from './views';
 import GenericError from '../../../components/GenericError';
+import { roomCoordinator } from '../../../lib/rooms/roomCoordinator';
 
 // The room's own header is the only <header> outside the message list. It becomes draggable on first press.
 const roomHeader = (target: EventTarget) => {
@@ -32,9 +34,20 @@ const PaneBody = ({ view, bounds, focused, actions }: PaneBodyProps) => {
 	const { t } = useTranslation();
 	const { onFocus, onClose, onPopOut } = actions;
 	const { width } = bounds;
+	const router = useRouter();
+	// The address can already point at the next room while the previous pane still has focus.
+	const ownsRoute = useSyncExternalStore(router.subscribeToRouteChange, () => {
+		const type = focused && roomCoordinator.getRouteNameIdentifier(router.getRouteName() ?? '');
+		if (!type) {
+			return false;
+		}
+		const directives = roomCoordinator.getRoomDirectives(type);
+		const target = directives.extractOpenRoomParams?.(router.getRouteParameters());
+		return !!target && directives.findRoom(target.reference)?._id === view;
+	});
 	const pane = useMemo(
-		() => ({ focused, width, popOut: (tmid: string) => onPopOut(view, parseView(view).rid, tmid) }),
-		[focused, width, view, onPopOut],
+		() => ({ focused, ownsRoute, width, popOut: (tmid: string) => onPopOut(view, parseView(view).rid, tmid) }),
+		[focused, ownsRoute, width, view, onPopOut],
 	);
 
 	const handleMouseDown = (event: MouseEvent<HTMLElement>) => roomHeader(event.target)?.setAttribute('draggable', 'true');

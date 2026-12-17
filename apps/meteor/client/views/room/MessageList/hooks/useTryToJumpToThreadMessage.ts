@@ -1,5 +1,5 @@
 import { isThreadMainMessage, isThreadMessage } from '@rocket.chat/core-typings';
-import { useEndpoint, useRouteParameter, useSearchParameter } from '@rocket.chat/ui-contexts';
+import { useEndpoint, useRoomToolbox, useRouteParameter, useSearchParameter } from '@rocket.chat/ui-contexts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
@@ -13,8 +13,11 @@ const useTryToJumpToThreadMessage = (): void => {
 	const messageJumpParam = useMessageJumpParameter();
 	const messageJumpContext = useSearchParameter('jumpContext');
 	const goToRoom = useGoToRoom();
-	const tab = useRouteParameter('tab');
-	const context = useRouteParameter('context');
+	const toolbox = useRoomToolbox();
+	const routeTab = useRouteParameter('tab');
+	const routeContext = useRouteParameter('context');
+	const tab = routeTab || toolbox.tab?.id;
+	const context = routeTab ? routeContext : toolbox.context;
 
 	const getMessage = useEndpoint('GET', '/v1/chat.getMessage');
 

@@ -93,6 +93,8 @@ export const useNotification = () => {
 				return;
 			}
 
+			const { jumpContext: _, jump: _jump, ...current } = router.getSearchParameters();
+			const search = { ...current, msg: msgId };
 			switch (notification.payload?.type) {
 				case 'd':
 					router.navigate({
@@ -104,7 +106,7 @@ export const useNotification = () => {
 								context: notification.payload.tmid,
 							}),
 						},
-						search: { ...router.getSearchParameters(), jump: msgId },
+						search,
 					});
 					break;
 				case 'c':
@@ -117,7 +119,7 @@ export const useNotification = () => {
 								context: notification.payload.tmid,
 							}),
 						},
-						search: { ...router.getSearchParameters(), jump: msgId },
+						search,
 					});
 				case 'p':
 					return router.navigate({
@@ -129,7 +131,7 @@ export const useNotification = () => {
 								context: notification.payload.tmid,
 							}),
 						},
-						search: { ...router.getSearchParameters(), jump: msgId },
+						search,
 					});
 				case 'l':
 					return router.navigate({
@@ -138,7 +140,7 @@ export const useNotification = () => {
 							id: rid,
 							tab: 'room-info',
 						},
-						search: { ...router.getSearchParameters(), jump: msgId },
+						search,
 					});
 			}
 		};

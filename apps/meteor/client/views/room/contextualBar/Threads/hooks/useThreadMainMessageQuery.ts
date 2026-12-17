@@ -91,7 +91,7 @@ export const useThreadMainMessageQuery = (
 		queryFn: async ({ queryKey }) => {
 			const mainMessage = await getMessage(tmid);
 
-			if (!mainMessage) {
+			if (!mainMessage || mainMessage.rid !== room._id) {
 				throw new Error('Invalid main message');
 			}
 

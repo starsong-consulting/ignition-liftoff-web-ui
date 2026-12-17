@@ -2,7 +2,7 @@ import type { RoomType } from '@rocket.chat/core-typings';
 import { Box } from '@rocket.chat/fuselage';
 import { useResizeObserver } from '@rocket.chat/fuselage-hooks';
 import type { To } from '@rocket.chat/ui-contexts';
-import { useRouter, useUserId } from '@rocket.chat/ui-contexts';
+import { useRouteParameter, useRouter, useSearchParameter, useUserId } from '@rocket.chat/ui-contexts';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -55,6 +55,8 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 	const userId = useUserId();
 	const routed = useOpenRoom({ type, reference });
 	const routedRid = routed.data?.rid;
+	const routeTab = useRouteParameter('tab');
+	const routeMessage = useSearchParameter('msg');
 
 	const [state, replace] = useReducer(
 		(_: ReturnType<typeof loadState>, next: ReturnType<typeof loadState>) => next,
@@ -81,10 +83,11 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 	);
 
 	useEffect(() => {
-		if (routedRid) {
+		// A link can target the current address while a popped-out thread has focus.
+		if (routedRid && routedRid !== stateRef.current.focused) {
 			apply({ type: 'open', view: routedRid, mode: getOpenMode() }, false);
 		}
-	}, [routedRid, apply]);
+	}, [routedRid, routeTab, routeMessage, apply]);
 
 	useEffect(() => {
 		window.localStorage.setItem(storageKey(userId), JSON.stringify(state));
