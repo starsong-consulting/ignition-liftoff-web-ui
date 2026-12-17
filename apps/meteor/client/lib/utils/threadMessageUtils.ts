@@ -152,6 +152,26 @@ export const upsertThreadMessageInCache = (
 	});
 };
 
+export const confirmThreadMessage = (
+	rid: IMessage['rid'],
+	tmid: IMessage['_id'],
+	mid: IMessage['_id'],
+	result?: IMessage | 'rejected',
+): void => {
+	mutateThreadMessagesInfiniteData(defaultQueryClient, roomsQueryKeys.threadMessages(rid, tmid), (messages) => {
+		const index = messages.findIndex((message) => message._id === mid && message.temp);
+		if (index === -1) {
+			return;
+		}
+		if (result === 'rejected') {
+			messages.splice(index, 1);
+			return;
+		}
+		const { temp: _, ...confirmed } = messages[index];
+		messages[index] = result?.tmid === tmid ? (result as IThreadMessage) : confirmed;
+	});
+};
+
 export const markThreadMessagesAsRead = (messages: IThreadMessage[], until?: Date): IThreadMessage[] => {
 	return messages.map((msg) => {
 		if (!msg.unread) {

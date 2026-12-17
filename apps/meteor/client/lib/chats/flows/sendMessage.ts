@@ -17,7 +17,8 @@ import { sdk } from '../../SDKClient';
 import { onClientMessageReceived } from '../../onClientMessageReceived';
 import { settings } from '../../settings';
 import { getUserId, getUser } from '../../user';
-import { upsertThreadMessageInCache } from '../../utils/threadMessageUtils';
+import { mapMessageFromApi } from '../../utils/mapMessageFromApi';
+import { confirmThreadMessage, upsertThreadMessageInCache } from '../../utils/threadMessageUtils';
 
 const runOptimisticSendMessage = async (message: Partial<IMessage> & { rid: IMessage['rid']; msg: IMessage['msg'] }): Promise<void> => {
 	const uid = getUserId();
@@ -58,6 +59,35 @@ const runOptimisticSendMessage = async (message: Partial<IMessage> & { rid: IMes
 		upsertThreadMessageInCache(processed, processed.rid, processed.tmid);
 	}
 };
+
+// A lost response doesn't mean the server rejected the message. Check the original ID without resending it.
+const wasDelivered = async ({ _id, rid, tmid }: IMessage): Promise<boolean> => {
+	const current = Messages.state.get(_id);
+	if (!current || current.rid !== rid || current.u._id !== getUserId()) {
+		return false;
+	}
+
+	if (!current.temp) {
+		return true;
+	}
+
+	const result = await sdk.rest.get('/v1/chat.getMessage', { msgId: _id }).catch(() => undefined);
+	const confirmed = result?.message;
+	if (confirmed?._id === _id && confirmed.rid === rid && confirmed.tmid === tmid && confirmed.u._id === current.u._id && !confirmed.temp) {
+		const processed = await onClientMessageReceived(mapMessageFromApi(confirmed));
+		if (Messages.state.get(_id)?.temp) {
+			Messages.state.store(processed);
+		}
+		if (tmid) {
+			confirmThreadMessage(rid, tmid, _id, processed);
+		}
+		return true;
+	}
+	const echo = Messages.state.get(_id);
+	return !!echo && !echo.temp && echo.rid === rid && echo.u._id === current.u._id;
+};
+
+const isRejection = (error: unknown) => !!error && typeof error === 'object' && 'success' in error && error.success === false;
 
 const process = async (
 	chat: ChatAPI,
@@ -100,16 +130,43 @@ const process = async (
 	}
 	await runOptimisticSendMessage(message);
 
-	await sdk.rest.post('/v1/chat.sendMessage', { message, previewUrls });
+	const request = sdk.rest.post('/v1/chat.sendMessage', { message, previewUrls });
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const confirmation = new Promise<void>((resolve) => {
+		timer = setTimeout(async () => {
+			if (await wasDelivered(message).catch(() => false)) {
+				resolve();
+			}
+		}, 5000);
+	});
+	try {
+		await Promise.race([request, confirmation]).finally(() => clearTimeout(timer));
+	} catch (error) {
+		if (!(await wasDelivered(message).catch(() => false))) {
+			if (isRejection(error)) {
+				if (Messages.state.get(message._id)?.temp) {
+					Messages.state.delete(message._id);
+				}
+				if (message.tmid) {
+					confirmThreadMessage(message.rid, message.tmid, message._id, 'rejected');
+				}
+				if (composer && composer === chat.composer && !composer.text && !chat.currentEditingMessage.getMID()) {
+					composer.setText(originalText);
+				}
+			}
+			throw error;
+		}
+	}
 
-	// Clear the optimistic `temp` flag only if the messages stream hasn't already
-	// replaced the record. Overwriting with the server response can clobber stream
-	// updates that arrive first — e.g. read-receipt-driven `unread: false`, async
-	// URL/quote attachments, or E2EE decrypt — leading to stale UI state.
-	Messages.state.update(
-		(record) => record._id === message._id && record.temp === true,
-		({ temp: _, ...record }) => record,
-	);
+	// Preserve any newer stream data, including decrypted text and read receipts.
+	const current = Messages.state.get(message._id);
+	if (current?.temp) {
+		const { temp: _, ...confirmed } = current;
+		Messages.state.store(confirmed);
+	}
+	if (message.tmid) {
+		confirmThreadMessage(message.rid, message.tmid, message._id);
+	}
 };
 
 export const sendMessage = async (
