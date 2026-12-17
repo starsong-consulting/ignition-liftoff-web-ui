@@ -8,8 +8,9 @@ export const processMessageEditing = async (
 	chat: ChatAPI,
 	message: Pick<IMessage, '_id' | 't'> & Partial<Omit<IMessage, '_id' | 't'>>,
 	previewUrls?: string[],
+	edit?: { mid: string | undefined },
 ): Promise<boolean> => {
-	const mid = chat.currentEditingMessage.getMID();
+	const mid = edit ? edit.mid : chat.currentEditingMessage.getMID();
 	if (!mid) {
 		return false;
 	}
@@ -23,8 +24,10 @@ export const processMessageEditing = async (
 	}
 
 	try {
-		chat.composer?.clear();
-		await chat.currentEditingMessage.stop();
+		if (chat.currentEditingMessage.getMID() === mid) {
+			chat.composer?.clear();
+			await chat.currentEditingMessage.stop();
+		}
 		await chat.data.updateMessage({ ...message, _id: mid }, previewUrls);
 	} catch (error) {
 		dispatchToastMessage({ type: 'error', message: error });

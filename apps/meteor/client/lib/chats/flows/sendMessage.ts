@@ -59,9 +59,15 @@ const runOptimisticSendMessage = async (message: Partial<IMessage> & { rid: IMes
 	}
 };
 
-const process = async (chat: ChatAPI, message: IMessage, previewUrls?: string[], isSlashCommandAllowed?: boolean): Promise<void> => {
-	const mid = chat.currentEditingMessage.getMID();
-
+const process = async (
+	chat: ChatAPI,
+	message: IMessage,
+	mid: string | undefined,
+	previewUrls?: string[],
+	isSlashCommandAllowed?: boolean,
+): Promise<void> => {
+	const { composer } = chat;
+	const originalText = composer?.text ?? message.msg;
 	if (await processSetReaction(chat, message)) {
 		return;
 	}
@@ -85,11 +91,13 @@ const process = async (chat: ChatAPI, message: IMessage, previewUrls?: string[],
 	delete message.e2e;
 	delete (message as IMessage & { isEditing?: boolean }).isEditing;
 
-	if (await processMessageEditing(chat, message, previewUrls)) {
+	if (await processMessageEditing(chat, message, previewUrls, { mid })) {
 		return;
 	}
 
-	chat.composer?.clear();
+	if (composer === chat.composer && !chat.currentEditingMessage.getMID() && (composer?.text ?? message.msg) === originalText) {
+		composer?.clear();
+	}
 	await runOptimisticSendMessage(message);
 
 	await sdk.rest.post('/v1/chat.sendMessage', { message, previewUrls });
@@ -113,6 +121,7 @@ export const sendMessage = async (
 		isSlashCommandAllowed,
 	}: { text: string; tshow?: boolean; previewUrls?: string[]; isSlashCommandAllowed?: boolean; tmid?: IMessage['tmid'] },
 ): Promise<boolean> => {
+	const mid = chat.currentEditingMessage.getMID();
 	if (!(await chat.data.isSubscribedToRoom())) {
 		try {
 			await chat.data.joinRoom();
@@ -128,7 +137,6 @@ export const sendMessage = async (
 
 	text = text.trim();
 	text = closeUnclosedCodeBlock(text);
-	const mid = chat.currentEditingMessage.getMID();
 
 	const hasFiles = uploadsStore && uploadsStore.get().length > 0;
 	if (!text && !mid && !hasFiles) {
@@ -137,21 +145,22 @@ export const sendMessage = async (
 	}
 
 	if (text || hasFiles) {
+		const originalMessage = mid ? await chat.data.findMessageByID(mid) : null;
+		if (mid && !originalMessage) {
+			dispatchToastMessage({ type: 'warning', message: t('Message_not_found') });
+			return false;
+		}
 		const message = await chat.data.composeMessage(text, {
 			sendToChannel: tshow,
 			quotedMessages: chat.composer?.quotedMessages.get() ?? [],
-			originalMessage: mid ? await chat.data.findMessageByID(mid) : null,
+			originalMessage,
 		});
 
 		// When editing an encrypted message with files, preserve the original attachments/files
 		// This ensures they're included in the re-encryption process
-		if (mid) {
-			const originalMessage = await chat.data.findMessageByID(mid);
-
-			if (originalMessage?.t === 'e2e' && originalMessage.attachments && originalMessage.attachments.length > 0) {
-				message.attachments = originalMessage.attachments;
-				message.file = originalMessage.file;
-			}
+		if (originalMessage?.t === 'e2e' && originalMessage.attachments?.length) {
+			message.attachments = originalMessage.attachments;
+			message.file = originalMessage.file;
 		}
 
 		try {
@@ -160,11 +169,14 @@ export const sendMessage = async (
 			// regardless of whether the send request resolves. Keeping it coupled to a
 			// resolved request leaves the quote stuck in the composer when the REST call
 			// rejects even though the message was already broadcast over the stream.
-			chat.composer?.dismissAllQuotedMessages();
-			await process(chat, message, previewUrls, isSlashCommandAllowed);
+			if (mid === chat.currentEditingMessage.getMID()) {
+				chat.composer?.dismissAllQuotedMessages();
+			}
+			await process(chat, message, mid, previewUrls, isSlashCommandAllowed);
 			await afterSendMessageCallback(message, message.rid);
 		} catch (error) {
 			dispatchToastMessage({ type: 'error', message: error });
+			return false;
 		}
 		return true;
 	}
@@ -178,10 +190,16 @@ export const sendMessage = async (
 		}
 
 		try {
+			if (mid !== chat.currentEditingMessage.getMID()) {
+				return false;
+			}
 			if (await chat.flows.processMessageEditing({ ...originalMessage, msg: '' }, previewUrls)) {
 				return false;
 			}
 
+			if (mid !== chat.currentEditingMessage.getMID()) {
+				return false;
+			}
 			await chat.currentEditingMessage.reset();
 			await chat.flows.requestMessageDeletion(originalMessage);
 			return false;
