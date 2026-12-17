@@ -102,12 +102,13 @@ const useTryToJumpToMessage = ({ rid, virtualizerRef, setIsJumpingToMessage, mes
 			clearHighlightMessage();
 		}, 2000);
 
-		setTimeout(() => {
+		const timer = setTimeout(() => {
 			setIsJumpingToMessage(false);
 			if (targetId === messageJumpParam) {
-				setMessageJumpQueryStringParameter(null);
+				setMessageJumpQueryStringParameter(null, undefined, messageJumpParam);
 			}
 		}, 500);
+		return () => clearTimeout(timer);
 	}, [messageJumpParam, virtualizerRef, setIsJumpingToMessage, rid, messages, message, isError, isLoadingMoreMessages, targetId, goToRoom]);
 };
 

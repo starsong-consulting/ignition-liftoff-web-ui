@@ -3,8 +3,11 @@ import type { LocationPathname } from '@rocket.chat/ui-contexts';
 
 import { router } from '../../providers/RouterProvider';
 
-export const setMessageJumpQueryStringParameter = async (msg: IMessage['_id'] | null, context?: 'jumpToUnread') => {
+export const setMessageJumpQueryStringParameter = async (msg: IMessage['_id'] | null, context?: 'jumpToUnread', expectedId?: string) => {
 	const { msg: _msg, jumpContext: _jumpContext, ...search } = router.getSearchParameters();
+	if (expectedId && _msg !== expectedId) {
+		return;
+	}
 	const locationPathname = new URL(window.location.href).pathname as LocationPathname;
 
 	router.navigate(

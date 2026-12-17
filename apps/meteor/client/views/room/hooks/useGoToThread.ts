@@ -2,6 +2,7 @@ import type { IMessage, IRoom } from '@rocket.chat/core-typings';
 import { useStableCallback } from '@rocket.chat/fuselage-hooks';
 import { useRoomToolbox, useRouter } from '@rocket.chat/ui-contexts';
 
+import { setMessageJumpQueryStringParameter } from '../../../lib/utils/setMessageJumpQueryStringParameter';
 import { usePane } from '../panes/PaneContext';
 
 export const useGoToThread = ({ replace = false }: { replace?: boolean } = {}) => {
@@ -12,6 +13,9 @@ export const useGoToThread = ({ replace = false }: { replace?: boolean } = {}) =
 	// TODO: remove params recycling
 	return useStableCallback(({ rid, tmid, msg }: { rid: IRoom['_id']; tmid: IMessage['_id']; msg?: IMessage['_id'] }) => {
 		if (pane) {
+			if (pane.ownsRoute && msg && msg !== tmid) {
+				void setMessageJumpQueryStringParameter(msg);
+			}
 			return openTab('thread', tmid);
 		}
 

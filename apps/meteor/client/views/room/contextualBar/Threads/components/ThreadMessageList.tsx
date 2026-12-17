@@ -338,12 +338,11 @@ const ThreadMessageList = ({ mainMessage, shouldJumpToBottom, setShouldJumpToBot
 		}
 		const clearMsgJumpParam = () => {
 			if (messages.find((m) => m._id === msgJumpParam) && mainMessage._id !== msgJumpParam) {
-				setMessageJumpQueryStringParameter(null);
+				setMessageJumpQueryStringParameter(null, undefined, msgJumpParam);
 			}
 		};
-		setTimeout(() => {
-			clearMsgJumpParam();
-		}, 500);
+		const timer = setTimeout(clearMsgJumpParam, 500);
+		return () => clearTimeout(timer);
 	}, [msgJumpParam, messages, mainMessage._id]);
 
 	useEffect(() => {
