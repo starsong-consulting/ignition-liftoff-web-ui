@@ -180,8 +180,8 @@ const RichTextMessageBox = ({
 					return;
 				}
 
-				flushDraft();
 				chat.setComposerAPI();
+				flushDraft();
 			};
 		},
 		[chat, discardDraft, flushDraft, initialValue, persistLocal, quoteChainLimit, parseOptions, room._id, tmid],

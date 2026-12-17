@@ -112,8 +112,8 @@ const MessageBox = ({
 					return;
 				}
 
-				flushDraft();
 				chat.setComposerAPI();
+				flushDraft();
 			};
 		},
 		[chat, discardDraft, flushDraft, initialValue, persistLocal, quoteChainLimit, room._id, tmid],

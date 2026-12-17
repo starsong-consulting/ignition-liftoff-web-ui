@@ -443,6 +443,27 @@ describe('flushDraft', () => {
 		expect(readLocalDraft('rid')).toBe(null);
 	});
 
+	it('keeps a second editor’s newer text when the first editor finishes saving', async () => {
+		let finish!: () => void;
+		const endpointHandler = jest.fn(
+			() =>
+				new Promise<null>((resolve) => {
+					finish = () => resolve(null);
+				}),
+		);
+		const first = renderUseDraft({ tmid: 'thread', endpointHandler });
+		const second = renderUseDraft({ tmid: 'thread' });
+		await act(async () => {
+			first.result.current.persistLocal('old');
+			first.result.current.flushDraft();
+		});
+		await act(async () => {
+			second.result.current.persistLocal('new');
+			finish();
+		});
+		expect(readLocalDraft('rid', 'thread')).toBe('new');
+	});
+
 	it('should keep a draft persisted while the previous save is still in flight', async () => {
 		let resolveSave: (() => void) | undefined;
 		const endpointHandler = jest.fn(

@@ -1,6 +1,8 @@
 import { useEndpoint } from '@rocket.chat/ui-contexts';
 import { useCallback, useEffect, useRef } from 'react';
 
+import { Subscriptions } from '../../../../../stores';
+
 export const useDraft = (rid: string, serverDraft?: string, tmid?: string, threadExists = true) => {
 	const storageKey = `messagebox_${rid}${tmid ? `-${tmid}` : ''}`;
 	const saveDraft = useEndpoint('POST', '/v1/rooms.saveDraft');
@@ -41,14 +43,21 @@ export const useDraft = (rid: string, serverDraft?: string, tmid?: string, threa
 				return;
 			}
 
+			const local = localStorage.getItem(storageKey);
+			const ownsLocal = draftRef.current === null || (local ?? '') === draftRef.current;
 			draftRef.current = null;
+			if (!ownsLocal && value === undefined) {
+				return;
+			}
 
 			if (tmid && !threadExistsRef.current && draft) {
 				return;
 			}
 
 			if (draft === serverValueRef.current) {
-				setLocalDraft();
+				if (ownsLocal) {
+					setLocalDraft();
+				}
 				return;
 			}
 
@@ -57,7 +66,12 @@ export const useDraft = (rid: string, serverDraft?: string, tmid?: string, threa
 
 			void saveDraft({ rid, draft, ...(tmid && { tmid }) })
 				.then(() => {
-					if (draftRef.current === null) {
+					if (ownsLocal && draftRef.current === null && localStorage.getItem(storageKey) === local) {
+						// A remount can precede the subscription echo of a successful save.
+						Subscriptions.state.update(
+							(sub) => sub.rid === rid && ((tmid ? sub.threadDrafts?.[tmid] : sub.draft) ?? '') === previousServerValue,
+							(sub) => (tmid ? { ...sub, threadDrafts: { ...sub.threadDrafts, [tmid]: draft } } : { ...sub, draft }),
+						);
 						setLocalDraft();
 					}
 				})
@@ -69,7 +83,7 @@ export const useDraft = (rid: string, serverDraft?: string, tmid?: string, threa
 					console.warn(error);
 				});
 		},
-		[saveDraft, rid, tmid, setLocalDraft],
+		[saveDraft, rid, tmid, setLocalDraft, storageKey],
 	);
 
 	const discardDraft = useCallback(() => flushDraft(''), [flushDraft]);

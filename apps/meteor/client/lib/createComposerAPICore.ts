@@ -88,7 +88,15 @@ export const createComposerAPICore = ({
 
 	let _quotedMessages: IMessage[] = [];
 
-	const persist = withDebouncing({ wait: 300 })(save);
+	let dirty = false;
+	const persist = withDebouncing({ wait: 300 })(() => {
+		dirty = false;
+		save();
+	});
+	const onInput = () => {
+		dirty = true;
+		persist();
+	};
 
 	const notifyQuotedMessagesUpdate = (): void => {
 		emitter.emit('quotedMessagesUpdate');
@@ -105,6 +113,8 @@ export const createComposerAPICore = ({
 
 	const clear = (): void => {
 		setText('');
+		persist.cancel();
+		dirty = false;
 		discardDraft();
 	};
 
@@ -220,7 +230,12 @@ export const createComposerAPICore = ({
 	})();
 
 	const release = (): void => {
-		input.removeEventListener('input', persist);
+		input.removeEventListener('input', onInput);
+		persist.cancel();
+		if (dirty) {
+			dirty = false;
+			save();
+		}
 		stopFormatterSubscription();
 	};
 
@@ -228,7 +243,7 @@ export const createComposerAPICore = ({
 		skipFocus: true,
 	});
 
-	input.addEventListener('input', persist);
+	input.addEventListener('input', onInput);
 
 	return {
 		release,
