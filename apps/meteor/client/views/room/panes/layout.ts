@@ -12,7 +12,7 @@ export type Axis = 'row' | 'column';
 export type Placement = 'tab' | 'left' | 'right' | 'above' | 'below';
 
 export type Group = { type: 'group'; id: string; views: string[]; active: string };
-export type Split = { type: 'split'; id: string; axis: Axis; children: Layout[]; sizes: number[] };
+export type Split = { type: 'split'; id: string; axis: Axis; children: Layout[]; sizes: number[]; active?: string };
 export type Layout = Group | Split;
 
 export type Bounds = { x: number; y: number; width: number; height: number };
@@ -100,7 +100,16 @@ export function removeView(layout: Layout | undefined, view: string): Layout | u
 }
 
 export function activateView(layout: Layout, view: string): Layout {
-	return mapGroups(layout, (item) => (item.views.includes(view) && item.active !== view ? { ...item, active: view } : item));
+	if (layout.type === 'group') {
+		return layout.views.includes(view) && layout.active !== view ? { ...layout, active: view } : layout;
+	}
+	const index = layout.children.findIndex((child) => groupOf(child, view));
+	if (index < 0) {
+		return layout;
+	}
+	const children = [...layout.children];
+	children[index] = activateView(children[index], view);
+	return { ...layout, children, active: view };
 }
 
 /** Replaces `target` (by id) with whatever `change` returns. */
@@ -158,10 +167,19 @@ export function placeBetween(layout: Layout | undefined, view: string, splitId: 
 	if (!layout) {
 		return layout;
 	}
+	// Resolve the divider against the original neighbors before removal changes their indices.
+	const findSplit = (node: Layout): Split | undefined => {
+		if (node.type === 'group') {
+			return undefined;
+		}
+		return node.id === splitId ? node : node.children.map(findSplit).find(Boolean);
+	};
+	const target = findSplit(layout);
 	const without = removeView(layout, view);
-	if (!without) {
+	if (!without || !target) {
 		return layout;
 	}
+	const before = new Set(target.children.slice(0, index).flatMap(allViews));
 	const added = group([view]);
 	let found = false;
 	const inserted = replaceNode(without, splitId, (node) => {
@@ -170,7 +188,8 @@ export function placeBetween(layout: Layout | undefined, view: string, splitId: 
 		}
 		found = true;
 		const children = [...node.children];
-		children.splice(index, 0, added);
+		const position = children.filter((child) => before.has(allViews(child)[0])).length;
+		children.splice(position, 0, added);
 		return { ...node, children, sizes: evenSizes(children.length) };
 	});
 	// Removing the view can dissolve the split it was dropped on, which only happens when it was dropped on its own edge.
@@ -243,7 +262,7 @@ export type Arrangement = 'columns' | 'rows' | 'grid' | 'main' | 'spread' | 'tab
  * The open rooms laid out afresh. `tabGroups` lists the tabs of each pane, and a pane keeps its tabs together;
  * with only one pane, or for `spread`, every room gets a pane of its own.
  */
-export function arrange(tabGroups: string[][], active: string | undefined, mode: Arrangement): Layout | undefined {
+export function arrange(tabGroups: string[][], active: string | undefined, mode: Arrangement, selected: string[] = []): Layout | undefined {
 	const views = tabGroups.flat();
 	if (!views.length) {
 		return undefined;
@@ -253,7 +272,7 @@ export function arrange(tabGroups: string[][], active: string | undefined, mode:
 		return group(views, front(views));
 	}
 	const spread = mode === 'spread' || tabGroups.length === 1;
-	const cells = spread ? views.map((view) => group([view])) : tabGroups.map((tabs) => group(tabs, front(tabs)));
+	const cells = spread ? views.map((view) => group([view])) : tabGroups.map((tabs, index) => group(tabs, selected[index] ?? front(tabs)));
 	const even = (nodes: Layout[], axis: Axis): Layout =>
 		nodes.length === 1 ? nodes[0] : { type: 'split', id: newId('split'), axis, children: nodes, sizes: evenSizes(nodes.length) };
 	if (mode === 'columns') {
@@ -334,8 +353,9 @@ export function project(layout: Layout, bounds: Bounds, minimum: Minimum, prefer
 		const extent = horizontal ? box.width : box.height;
 		if (narrow || minimumAlong(node, node.axis, minimum) > extent) {
 			const views = allViews(node);
+			const active = [preferred, node.active].find((view) => view && views.includes(view)) ?? groups(node)[0].active;
 			visible.push({
-				group: { type: 'group', id: node.id, views, active: preferred && views.includes(preferred) ? preferred : views[0] },
+				group: { type: 'group', id: node.id, views, active },
 				bounds: box,
 			});
 			return;
@@ -421,7 +441,14 @@ function parseNode(value: unknown, seen: Set<string>): Layout | undefined {
 		if (children.some((child) => !child) || node.sizes.length !== children.length) {
 			return undefined;
 		}
-		return normalize({ type: 'split', id, axis: node.axis, children: children as Layout[], sizes: node.sizes.map(Number) });
+		return normalize({
+			type: 'split',
+			id,
+			axis: node.axis,
+			children: children as Layout[],
+			sizes: node.sizes.map(Number),
+			...(typeof node.active === 'string' && { active: node.active }),
+		});
 	}
 	return undefined;
 }

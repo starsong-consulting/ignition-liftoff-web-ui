@@ -96,8 +96,18 @@ export function reduce(state: WorkspaceState, action: WorkspaceAction): Workspac
 			return layout ? { layout: resizeSplit(layout, action.splitId, action.index, action.delta), focused } : state;
 		case 'equalize':
 			return layout ? { layout: equalize(layout, action.axis), focused } : state;
-		case 'arrange':
-			return { layout: arrange(layout ? groups(layout).map((item) => item.views) : [], focused, action.mode), focused };
+		case 'arrange': {
+			const panes = layout ? groups(layout) : [];
+			return {
+				layout: arrange(
+					panes.map((item) => item.views),
+					focused,
+					action.mode,
+					panes.map((item) => item.active),
+				),
+				focused,
+			};
+		}
 	}
 }
 

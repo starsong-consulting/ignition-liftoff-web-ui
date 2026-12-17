@@ -1,4 +1,4 @@
-import { allViews, groupOf } from './layout';
+import { allViews, arrange, groupOf, groups, project } from './layout';
 import type { WorkspaceState } from './state';
 import { loadState, reduce, storageKey } from './state';
 
@@ -6,6 +6,41 @@ const run = (actions: Parameters<typeof reduce>[1][], start: WorkspaceState = {}
 const views = (state: WorkspaceState) => allViews(state.layout);
 
 describe('workspace state', () => {
+	it('preserves the selected tab in a collapsed branch when focus leaves it', () => {
+		const layout = arrange([['a'], ['b'], ['c']], 'a', 'main');
+		const selected = reduce({ layout, focused: 'a' }, { type: 'focus', view: 'c' });
+		const state = reduce(loadState(JSON.stringify(selected)), { type: 'focus', view: 'a' });
+		if (!state.layout) throw new Error('Expected a layout');
+		const projection = project(state.layout, { x: 0, y: 0, width: 1000, height: 400 }, { width: 320, height: 220 }, state.focused);
+		expect(projection.visible.map(({ group }) => group.active)).toEqual(['a', 'c']);
+	});
+
+	it('keeps the active tab of each group when arranging rows', () => {
+		const layout = arrange(
+			[
+				['a', 'b'],
+				['c', 'd'],
+			],
+			'b',
+			'columns',
+		);
+		const state = run(
+			[
+				{ type: 'focus', view: 'd' },
+				{ type: 'arrange', mode: 'rows' },
+			],
+			{ layout, focused: 'b' },
+		);
+		if (!state.layout) throw new Error('Expected a layout');
+		expect(groups(state.layout).map((group) => group.active)).toEqual(['b', 'd']);
+	});
+
+	it('resolves a later divider before removing the dragged pane', () => {
+		const layout = arrange([['a'], ['b'], ['c']], 'a', 'columns');
+		if (!layout) throw new Error('Expected a layout');
+		const state = reduce({ layout, focused: 'a' }, { type: 'between', view: 'a', splitId: layout.id, index: 2 });
+		expect(views(state)).toEqual(['b', 'a', 'c']);
+	});
 	it('opens the first room, then replaces what the focused pane shows', () => {
 		const state = run([
 			{ type: 'open', view: 'a' },
