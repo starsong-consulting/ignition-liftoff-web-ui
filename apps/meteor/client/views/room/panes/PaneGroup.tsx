@@ -2,7 +2,7 @@ import { css } from '@rocket.chat/css-in-js';
 import { Box, Icon } from '@rocket.chat/fuselage';
 import { GenericMenu } from '@rocket.chat/ui-client';
 import type { PointerEvent } from 'react';
-import { memo, useLayoutEffect, useRef } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { Dragged } from './DropLayer';
@@ -54,6 +54,7 @@ const PaneGroup = ({ group, focused, multiple, actions }: PaneGroupProps) => {
 	const { t } = useTranslation();
 	const openMode = useOpenMode();
 	const strip = useRef<HTMLDivElement>(null);
+	const id = useId();
 	useLayoutEffect(() => {
 		const element = strip.current;
 		if (!element) {
@@ -103,6 +104,27 @@ const PaneGroup = ({ group, focused, multiple, actions }: PaneGroupProps) => {
 
 	// Keep tab moves inside the workspace. Native drag sessions can stall input in the Windows webview.
 	const press = useRef<{ id: number; x: number; y: number; source: HTMLElement } | undefined>(undefined);
+	useEffect(() => {
+		const cancel = () => {
+			const start = press.current;
+			press.current = undefined;
+			if (start?.source.hasPointerCapture(start.id)) {
+				start.source.releasePointerCapture(start.id);
+			}
+		};
+		const escape = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') {
+				cancel();
+			}
+		};
+		window.addEventListener('keydown', escape, true);
+		window.addEventListener('blur', cancel);
+		return () => {
+			cancel();
+			window.removeEventListener('keydown', escape, true);
+			window.removeEventListener('blur', cancel);
+		};
+	}, []);
 	const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
 		if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) {
 			return;
@@ -139,7 +161,6 @@ const PaneGroup = ({ group, focused, multiple, actions }: PaneGroupProps) => {
 			data-pane-focused={focused}
 		>
 			<Box
-				role='tablist'
 				display='flex'
 				alignItems='flex-start'
 				className={tabBarStyle}
@@ -152,6 +173,19 @@ const PaneGroup = ({ group, focused, multiple, actions }: PaneGroupProps) => {
 			>
 				<Box
 					ref={strip}
+					position='relative'
+					onKeyDown={(event) => {
+						const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+						const index = tabs.findIndex((tab) => tab === event.target);
+						if (index < 0 || !['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) {
+							return;
+						}
+						event.preventDefault();
+						const forward = (event.key === 'ArrowRight') !== (getComputedStyle(event.currentTarget).direction === 'rtl');
+						const edge = event.key === 'Home' ? 0 : tabs.length - 1;
+						const next = event.key.startsWith('Arrow') ? (index + (forward ? 1 : -1) + tabs.length) % tabs.length : edge;
+						tabs[next].focus();
+					}}
 					display='flex'
 					alignItems='flex-start'
 					className={stripStyle}
@@ -161,8 +195,24 @@ const PaneGroup = ({ group, focused, multiple, actions }: PaneGroupProps) => {
 						}
 					}}
 				>
-					{group.views.map((rid) => (
-						<PaneTab key={rid} rid={rid} active={rid === group.active} onActivate={onFocus} onClose={(view) => onClose([view])} />
+					{/* Close buttons share the visual strip but are not children of the accessible tab list. */}
+					<Box
+						role='tablist'
+						aria-owns={group.views.map((_, index) => `${id}-${index}`).join(' ')}
+						position='absolute'
+						width='full'
+						height='full'
+						style={{ pointerEvents: 'none' }}
+					/>
+					{group.views.map((rid, index) => (
+						<PaneTab
+							key={rid}
+							id={`${id}-${index}`}
+							rid={rid}
+							active={rid === group.active}
+							onActivate={onFocus}
+							onClose={(view) => onClose([view])}
+						/>
 					))}
 				</Box>
 				<Box alignSelf='center' marginInlineEnd={4}>

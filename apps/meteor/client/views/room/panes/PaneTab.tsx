@@ -41,7 +41,7 @@ const tabStyle = css`
 	padding-inline: 6px;
 	min-width: 100px;
 	max-width: 220px;
-	color: var(--rcx-color-font-hint);
+	color: color-mix(in srgb, var(--rcx-color-font-default) 65%, var(--rcx-color-font-hint));
 	cursor: grab;
 	user-select: none;
 
@@ -55,25 +55,44 @@ const tabStyle = css`
 		letter-spacing: -0.15px;
 	}
 
-	&[aria-selected='false'] .pane-tab__close {
+	& [role='tab'] {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+		flex: 1;
+		outline: none;
+	}
+
+	& [role='tab']::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
+	& .pane-tab__close {
+		position: relative;
+	}
+
+	&[data-active='false'] .pane-tab__close {
 		position: absolute;
 		inset-inline-end: 2px;
 		visibility: hidden;
 	}
 
-	&[aria-selected='false']:hover .pane-tab__close {
+	&[data-active='false']:hover .pane-tab__close {
 		visibility: visible;
 		background-color: color-mix(in srgb, var(--rcx-color-surface-room) 55%, var(--pane-strip));
 		box-shadow: 0 0 0 2px var(--pane-strip);
 	}
 
-	&[aria-selected='false']:hover .pane-tab__close:hover {
+	&[data-active='false']:hover .pane-tab__close:hover {
 		background-color: var(--pane-strip);
 	}
 
 	/* The active tab is the front of its pane: the room's own surface, full-strength text and a bar along its top,
 	   blue in the focused pane and neutral in the others. */
-	&[aria-selected='true'] {
+	&[data-active='true'] {
 		min-width: 126px;
 		padding-inline-end: 3px;
 		background: var(--rcx-color-surface-room);
@@ -85,14 +104,14 @@ const tabStyle = css`
 			inset 0 3px 0 var(--rcx-color-stroke-dark);
 	}
 
-	[data-pane-focused='true'] &[aria-selected='true'] {
+	[data-pane-focused='true'] &[data-active='true'] {
 		box-shadow:
 			inset 1px 0 0 var(--rcx-color-stroke-light),
 			inset -1px 0 0 var(--rcx-color-stroke-light),
 			inset 0 3px 0 var(--rcx-color-stroke-highlight);
 	}
 
-	&:focus-visible {
+	&:has([role='tab']:focus-visible) {
 		outline: 2px solid var(--rcx-color-stroke-highlight);
 		outline-offset: -2px;
 	}
@@ -120,6 +139,7 @@ const unreadStyle = css`
 `;
 
 type TabProps = {
+	id: string;
 	rid: string;
 	active: boolean;
 	onActivate: (rid: string) => void;
@@ -127,31 +147,38 @@ type TabProps = {
 };
 
 /** One room or thread in a pane's tab bar; it can be dragged onto other panes. */
-const PaneTab = ({ rid, active, onActivate, onClose }: TabProps) => {
+const PaneTab = ({ id, rid, active, onActivate, onClose }: TabProps) => {
 	const { t } = useTranslation();
 	const { room, name, unread, alert, mentioned, thread } = useTab(rid);
 
 	return (
-		<Box
-			role='tab'
-			tabIndex={active ? 0 : -1}
-			aria-selected={active}
-			data-pane-tab={rid}
-			className={tabStyle}
-			onClick={() => onActivate(rid)}
-			onKeyDown={(event: KeyboardEvent) => (event.key === 'Enter' || event.key === ' ') && onActivate(rid)}
-			title={name}
-		>
-			{thread ? <TabGlyph name='thread' /> : room && <RoomIcon room={room} placement='tab' size='x12' />}
-			<Box is='span' className='pane-tab__name' withTruncatedText flexGrow={1} style={{ fontWeight: 'inherit' }}>
-				{name}
-			</Box>
-			{alert && !unread && <Box is='span' role='img' aria-label={t('Unread')} className={[unreadStyle, 'pane-tab__dot']} />}
-			{unread > 0 && (
-				<Box is='span' fontScale='c2' className={[unreadStyle, mentioned && 'pane-tab__unread--mention'].filter(Boolean)}>
-					{unread > 99 ? '99+' : unread}
+		<Box role='presentation' className={tabStyle} data-active={active}>
+			<Box
+				role='tab'
+				id={id}
+				tabIndex={active ? 0 : -1}
+				aria-selected={active}
+				data-pane-tab={rid}
+				onClick={() => onActivate(rid)}
+				onKeyDown={(event: KeyboardEvent) => {
+					if (event.key === 'Enter' || event.key === ' ') {
+						event.preventDefault();
+						onActivate(rid);
+					}
+				}}
+				title={name}
+			>
+				{thread ? <TabGlyph name='thread' /> : room && <RoomIcon room={room} placement='tab' size='x12' />}
+				<Box is='span' className='pane-tab__name' withTruncatedText flexGrow={1} style={{ fontWeight: 'inherit' }}>
+					{name}
 				</Box>
-			)}
+				{alert && !unread && <Box is='span' role='img' aria-label={t('Unread')} className={[unreadStyle, 'pane-tab__dot']} />}
+				{unread > 0 && (
+					<Box is='span' fontScale='c2' className={[unreadStyle, mentioned && 'pane-tab__unread--mention'].filter(Boolean)}>
+						{unread > 99 ? '99+' : unread}
+					</Box>
+				)}
+			</Box>
 			<IconButton
 				tiny
 				icon='cross'
