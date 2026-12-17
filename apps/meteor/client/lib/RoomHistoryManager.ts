@@ -38,12 +38,16 @@ export async function upsertMessage({ msg, subscription }: { msg: IMessage & { i
 export async function upsertMessageBulk({
 	msgs,
 	subscription,
+	isCurrent,
 }: {
+	isCurrent?: () => boolean;
 	msgs: (IMessage & { ignored?: boolean })[];
 	subscription?: ISubscription;
 }) {
 	const processedMsgs = await Promise.all(msgs.map(async (msg) => processMessage(msg, { subscription })));
-	Messages.state.storeMany(processedMsgs);
+	if (!isCurrent || isCurrent()) {
+		Messages.state.storeMany(processedMsgs);
+	}
 }
 
 const defaultLimit = parseInt(getConfig('roomListLimit') ?? '50') || 50;
@@ -207,6 +211,7 @@ class RoomHistoryManagerClass extends Emitter {
 			}
 
 			await upsertMessageBulk({
+				isCurrent: () => generation === this.generation(rid),
 				msgs: messages.filter((msg) => msg.t !== 'command'),
 				subscription,
 			});
@@ -298,6 +303,7 @@ class RoomHistoryManagerClass extends Emitter {
 			const messages = result.messages.map((msg) => mapMessageFromApi(msg));
 
 			await upsertMessageBulk({
+				isCurrent: () => generation === this.generation(rid),
 				msgs: messages.filter((msg) => msg.t !== 'command'),
 				subscription,
 			});
@@ -331,6 +337,51 @@ class RoomHistoryManagerClass extends Emitter {
 
 	public hasMoreNext(rid: IRoom['_id']) {
 		return this.getRoom(rid).hasMoreNext;
+	}
+
+	private readonly pendingRecovery = new Map<string, { rid: string; deletions: ((message: IMessage) => boolean)[] }>();
+
+	public invalidateRecovery(rid: string, matches: (message: IMessage) => boolean) {
+		for (const pending of this.pendingRecovery.values()) {
+			if (pending.rid === rid) {
+				pending.deletions.push(matches);
+			}
+		}
+	}
+
+	// Notifications and room messages travel independently. Give the room stream first chance to deliver.
+	public async recoverNotifiedMessage(rid: IRoom['_id'], msgId: IMessage['_id']): Promise<IMessage | undefined> {
+		if (!msgId || !this.histories[rid] || Messages.state.has(msgId)) {
+			return;
+		}
+
+		const generation = this.generation(rid);
+		const pending = { rid, deletions: [] as ((message: IMessage) => boolean)[] };
+		this.pendingRecovery.set(msgId, pending);
+		const stillMissing = () =>
+			this.pendingRecovery.get(msgId) === pending && generation === this.generation(rid) && !Messages.state.has(msgId);
+		try {
+			await new Promise((resolve) => setTimeout(resolve, 350));
+			if (!stillMissing()) {
+				return;
+			}
+
+			const { message } = await sdk.rest.get('/v1/chat.getMessage', { msgId });
+			if (!stillMissing() || message._id !== msgId || message.rid !== rid || message._hidden || message.t === 'command') {
+				return;
+			}
+			const subscription = Subscriptions.state.find((record) => record.rid === rid);
+			const processed = await processMessage(mapMessageFromApi(message), { subscription });
+			if (!stillMissing() || pending.deletions.some((matches) => matches(processed))) {
+				return;
+			}
+			Messages.state.store(processed);
+			return processed;
+		} finally {
+			if (this.pendingRecovery.get(msgId) === pending) {
+				this.pendingRecovery.delete(msgId);
+			}
+		}
 	}
 
 	public getMoreIfIsEmpty(rid: IRoom['_id']) {
@@ -427,7 +478,11 @@ class RoomHistoryManagerClass extends Emitter {
 
 			const messages = result.messages.map((msg) => mapMessageFromApi(msg));
 
-			await upsertMessageBulk({ msgs: messages.filter((msg) => msg.t !== 'command'), subscription });
+			await upsertMessageBulk({
+				msgs: messages.filter((msg) => msg.t !== 'command'),
+				subscription,
+				isCurrent: () => generation === this.generation(message.rid),
+			});
 
 			if (generation !== this.generation(message.rid)) {
 				return;

@@ -1,13 +1,17 @@
 import type { AtLeast, INotificationDesktop, ISubscription, IUser } from '@rocket.chat/core-typings';
 import { useStableCallback } from '@rocket.chat/fuselage-hooks';
-import { useEmbeddedLayout } from '@rocket.chat/ui-client';
+import { clientCallbacks, useEmbeddedLayout } from '@rocket.chat/ui-client';
 import { useCustomSound, useRouter, useStream, useUserPreference } from '@rocket.chat/ui-contexts';
 import { useEffect } from 'react';
 
 import { useDesktopNotification } from './useDesktopNotification';
 import { useNewMessageNotification } from './useNewMessageNotification';
+import { RoomHistoryManager } from '../../../../lib/RoomHistoryManager';
 import { RoomManager } from '../../../../lib/RoomManager';
+import { queryClient } from '../../../../lib/queryClient';
+import { roomsQueryKeys } from '../../../../lib/queryKeys';
 import { fireGlobalEvent } from '../../../../lib/utils/fireGlobalEvent';
+import { upsertThreadMessageInCache } from '../../../../lib/utils/threadMessageUtils';
 
 export const useNotifyUser = (user: IUser) => {
 	const router = useRouter();
@@ -33,7 +37,20 @@ export const useNotifyUser = (user: IUser) => {
 
 		const openedRoomId = ['channel', 'group', 'direct'].includes(router.getRouteName() || '') ? RoomManager.opened : undefined;
 
-		const { rid } = notification.payload;
+		const { rid, _id, conferenceId } = notification.payload;
+		if (!conferenceId) {
+			void RoomHistoryManager.recoverNotifiedMessage(rid, _id)
+				.then((message) => {
+					if (!message) {
+						return;
+					}
+					if (message.tmid && queryClient.getQueryData(roomsQueryKeys.threadMessages(rid, message.tmid))) {
+						upsertThreadMessageInCache(message, rid, message.tmid);
+					}
+					return clientCallbacks.run('streamNewMessage', message);
+				})
+				.catch((error) => console.warn('Failed to retrieve notified message', error));
+		}
 		const messageIsInOpenedRoom = openedRoomId === rid;
 
 		fireGlobalEvent('notification', {

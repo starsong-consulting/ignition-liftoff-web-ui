@@ -1,5 +1,6 @@
 import { RoomHistoryManager } from './RoomHistoryManager';
 import { sdk } from './SDKClient';
+import { onClientMessageReceived } from './onClientMessageReceived';
 import { getUserId } from './user';
 import { Messages, PublicSettings } from '../stores';
 
@@ -34,6 +35,7 @@ jest.mock('./utils/getConfig', () => ({
 jest.mock('../stores', () => ({
 	Messages: {
 		state: {
+			has: jest.fn(),
 			store: jest.fn(),
 			storeMany: jest.fn(),
 			findFirst: jest.fn(),
@@ -83,6 +85,68 @@ describe('RoomHistoryManager', () => {
 		RoomHistoryManager.close('room-a');
 		RoomHistoryManager.close('room-b');
 		jest.clearAllMocks();
+	});
+
+	describe('notification delivery', () => {
+		const recover = () => RoomHistoryManager.recoverNotifiedMessage('room-a', 'msg');
+		const response = { message: createMessage('room-a', 'msg'), success: true };
+
+		beforeEach(() => {
+			jest.useFakeTimers();
+			RoomHistoryManager.getRoom('room-a');
+			jest.mocked(Messages.state.has).mockReturnValue(false);
+		});
+
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		it('recovers the exact missing message in an open room', async () => {
+			mockedGet.mockResolvedValueOnce(response as never);
+			const pending = recover();
+			await jest.runAllTimersAsync();
+			expect(await pending).toMatchObject({ _id: 'msg', rid: 'room-a', ts: expect.any(Date) });
+			expect(mockedGet).toHaveBeenCalledWith('/v1/chat.getMessage', { msgId: 'msg' });
+			expect(Messages.state.store).toHaveBeenCalledTimes(1);
+		});
+
+		it('skips closed rooms and messages that arrive on the stream during the grace period', async () => {
+			await RoomHistoryManager.recoverNotifiedMessage('room-b', 'other');
+			const pending = recover();
+			jest.mocked(Messages.state.has).mockReturnValue(true);
+			await jest.runAllTimersAsync();
+			await pending;
+			expect(mockedGet).not.toHaveBeenCalled();
+		});
+
+		it.each(['stream', 'close', 'delete', 'different room'])('discards a stale or unrelated response: %s', async (scenario) => {
+			mockedGet.mockImplementationOnce(async () => {
+				if (scenario === 'stream') {
+					jest.mocked(Messages.state.has).mockReturnValue(true);
+				}
+				if (scenario === 'delete') {
+					RoomHistoryManager.invalidateRecovery('room-a', (message) => message._id === 'msg');
+				}
+				if (scenario === 'close') {
+					RoomHistoryManager.close('room-a');
+				}
+				return (scenario === 'different room' ? { message: createMessage('room-b', 'msg') } : response) as never;
+			});
+			const pending = recover();
+			await jest.runAllTimersAsync();
+			expect(await pending).toBeUndefined();
+			expect(mockedGet).toHaveBeenCalledTimes(1);
+			expect(Messages.state.store).not.toHaveBeenCalled();
+		});
+	});
+
+	it('discards a page when its room closed during message processing', async () => {
+		jest.mocked(onClientMessageReceived).mockImplementationOnce(async (message) => {
+			RoomHistoryManager.close('room-a');
+			return message;
+		});
+		await RoomHistoryManager.getMore('room-a');
+		expect(Messages.state.storeMany).not.toHaveBeenCalled();
 	});
 
 	it('loads history when crypto.randomUUID is unavailable', async () => {

@@ -222,6 +222,7 @@ const openRoom = (typeName: string, record: OpenedRoom) => {
 				await RoomHistoryManager.getMore(record.rid);
 			}),
 			sdk.stream('notify-room', [`${record.rid}/deleteMessage`], (msg) => {
+				RoomHistoryManager.invalidateRecovery(record.rid, (message) => message._id === msg._id);
 				Messages.state.delete(msg._id);
 
 				// remove thread refenrece from deleted message
@@ -233,6 +234,7 @@ const openRoom = (typeName: string, record: OpenedRoom) => {
 			sdk.stream('notify-room', [`${record.rid}/deleteMessageBulk`], async (params) => {
 				const query = createDeleteQuery(params);
 				const predicate = createPredicateFromFilter(query);
+				RoomHistoryManager.invalidateRecovery(record.rid, predicate);
 
 				if (params.filesOnly) {
 					return Messages.state.update(predicate, (record) => modifyMessageOnFilesDelete(record, params.replaceFileAttachmentsWith));
