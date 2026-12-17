@@ -36,7 +36,8 @@ const tabStyle = css`
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	height: 100%;
+	align-self: flex-end;
+	height: 28px;
 	padding-inline: 6px;
 	min-width: 100px;
 	max-width: 220px;

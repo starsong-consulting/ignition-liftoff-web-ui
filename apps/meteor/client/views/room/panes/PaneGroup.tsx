@@ -23,6 +23,7 @@ const tabBarStyle = css`
 const stripStyle = css`
 	flex: 1;
 	min-width: 0;
+	margin-inline-start: 2px;
 	height: 100%;
 	overflow-x: auto;
 	overflow-y: hidden;
