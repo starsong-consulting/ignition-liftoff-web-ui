@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { withDebouncing } from '../../../../../lib/utils/highOrderFunctions';
 import { RoomHistoryManager, useRoomHistoryState } from '../../../../lib/RoomHistoryManager';
-import { useOpenedRoomUnreadSince } from '../../../../lib/RoomManager';
+import { useRoomUnreadSince } from '../../../../lib/RoomManager';
 import { roomCoordinator } from '../../../../lib/rooms/roomCoordinator';
 import { setMessageJumpQueryStringParameter } from '../../../../lib/utils/setMessageJumpQueryStringParameter';
 import { Messages } from '../../../../stores';
@@ -22,7 +22,7 @@ const useUnreadMessages = (room: IRoom): readonly [data: IUnreadMessages | undef
 
 	const count = useMemo(() => notLoadedCount + loadedCount, [notLoadedCount, loadedCount]);
 
-	const since = useOpenedRoomUnreadSince();
+	const since = useRoomUnreadSince(room._id);
 
 	return useMemo(() => {
 		if (count && since) {

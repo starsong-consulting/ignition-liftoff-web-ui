@@ -180,16 +180,8 @@ const subscribeOpenedRoom = [
 
 export const useOpenedRoom = (): IRoom['_id'] | undefined => useSyncExternalStore(...subscribeOpenedRoom);
 
-export const useOpenedRoomUnreadSince = (): Date | undefined => {
-	const rid = useOpenedRoom();
-
+export const useRoomUnreadSince = (rid: IRoom['_id']): Date | undefined => {
 	const { subscribe, getSnapshotValue } = useMemo(() => {
-		if (!rid) {
-			return {
-				subscribe: () => () => void 0,
-				getSnapshotValue: () => undefined,
-			};
-		}
 		return LegacyRoomManager.listenRoomPropsByRid(rid, 'unreadSince');
 	}, [rid]);
 
