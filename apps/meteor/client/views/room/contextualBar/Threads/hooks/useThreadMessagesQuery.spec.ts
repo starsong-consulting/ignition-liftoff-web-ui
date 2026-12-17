@@ -1,9 +1,12 @@
 import type { IMessage, Serialized } from '@rocket.chat/core-typings';
 import { mockAppRoot } from '@rocket.chat/mock-providers';
+import { useQueryClient } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
 import { useThreadMessagesQuery } from './useThreadMessagesQuery';
 import { createFakeRoom } from '../../../../../../tests/mocks/data';
+import { mapMessageFromApi } from '../../../../../lib/utils/mapMessageFromApi';
+import { upsertThreadMessageInCache } from '../../../../../lib/utils/threadMessageUtils';
 
 const room = createFakeRoom({ _id: 'room-id', t: 'c' });
 
@@ -69,6 +72,27 @@ const waitForLoaded = async (result: { current: ReturnType<typeof useThreadMessa
 	waitFor(() => expect(result.current.isLoading).toBe(false));
 
 describe('useThreadMessagesQuery', () => {
+	it('keeps a live reply that arrived while the first page was in flight', async () => {
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const wrapper = mockAppRoot()
+			.withJohnDoe()
+			.withEndpoint('GET', '/v1/chat.getThreadMessages', async () => {
+				await held;
+				return { messages: allReplies.slice(-1), count: 1, total: 1, offset: 0 };
+			})
+			.withEndpoint('POST', '/v1/chat.readThread', () => null)
+			.build();
+		const { result } = renderHook(() => ({ client: useQueryClient(), query: useThreadMessagesQuery(TMID) }), { wrapper });
+		await act(async () => {
+			upsertThreadMessageInCache(mapMessageFromApi(createSerializedReply(TOTAL)), room._id, TMID, result.current.client);
+			release();
+		});
+		await waitFor(() => expect(idsOf(result.current.query.data?.messages ?? [])).toEqual(['reply-119', 'reply-120']));
+	});
+
 	it('reports no unloaded newer messages after the initial load', async () => {
 		const { result } = setup();
 

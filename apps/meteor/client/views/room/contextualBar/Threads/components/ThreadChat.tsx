@@ -1,10 +1,10 @@
-import type { IMessage, IThreadMainMessage } from '@rocket.chat/core-typings';
-import { isEditedMessage, isThreadMainMessage } from '@rocket.chat/core-typings';
+import type { IThreadMainMessage } from '@rocket.chat/core-typings';
+import { isThreadMainMessage } from '@rocket.chat/core-typings';
 import { Box, CheckBox, Field, FieldLabel, FieldRow } from '@rocket.chat/fuselage';
-import { clientCallbacks, ContextualbarContent } from '@rocket.chat/ui-client';
-import { useEndpoint, useTranslation, useUserPreference, useRoomToolbox } from '@rocket.chat/ui-contexts';
+import { ContextualbarContent } from '@rocket.chat/ui-client';
+import { useTranslation, useUserPreference, useRoomToolbox } from '@rocket.chat/ui-contexts';
 import type { ComponentProps } from 'react';
-import { useState, useEffect, useCallback, useId } from 'react';
+import { useState, useCallback, useId } from 'react';
 
 import ThreadMessageList from './ThreadMessageList';
 import MessageListErrorBoundary from '../../../MessageList/MessageListErrorBoundary';
@@ -13,7 +13,7 @@ import { useFileUploadDropTarget } from '../../../body/hooks/useFileUploadDropTa
 import ComposerContainer from '../../../composer/ComposerContainer';
 import RoomComposer from '../../../composer/RoomComposer/RoomComposer';
 import { useChat } from '../../../contexts/ChatContext';
-import { useRoom, useRoomSubscription } from '../../../contexts/RoomContext';
+import { useRoomSubscription } from '../../../contexts/RoomContext';
 import { DateListProvider } from '../../../providers/DateListProvider';
 
 export type ThreadChatProps = {
@@ -63,27 +63,6 @@ const ThreadChat = ({ mainMessage, onEscape, ...boxProps }: ThreadChatProps) => 
 	const handleNavigateToNextMessage = useCallback((): void => {
 		chat?.messageEditing.toNextMessage();
 	}, [chat?.messageEditing]);
-
-	const room = useRoom();
-	const readThread = useEndpoint('POST', '/v1/chat.readThread');
-	useEffect(() => {
-		clientCallbacks.add(
-			'streamNewMessage',
-			(msg: IMessage) => {
-				if (room._id !== msg.rid || isEditedMessage(msg) || msg.tmid !== mainMessage._id) {
-					return;
-				}
-
-				void Promise.resolve(readThread({ tmid: mainMessage._id })).catch(() => undefined);
-			},
-			clientCallbacks.priority.MEDIUM,
-			`thread-${room._id}`,
-		);
-
-		return () => {
-			clientCallbacks.remove('streamNewMessage', `thread-${room._id}`);
-		};
-	}, [mainMessage._id, readThread, room._id]);
 
 	const subscription = useRoomSubscription();
 	const sendToChannelID = useId();

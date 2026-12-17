@@ -46,6 +46,7 @@ export const useThreadMessagesQuery = (tmid: IThreadMainMessage['_id'], rid?: IR
 	const unprocessedReadMessagesEvent = useRef<{ tmid: string; until: Date } | null>(null);
 
 	const count = getNumericConfig('threadMessagesSize', 50);
+	const pendingPages = useRef(new Set<((message: IThreadMessage) => boolean)[]>());
 
 	useEffect(() => {
 		const currentQueryKey = roomsQueryKeys.threadMessages(roomId, tmid);
@@ -60,6 +61,9 @@ export const useThreadMessagesQuery = (tmid: IThreadMainMessage['_id'], rid?: IR
 		});
 
 		const unsubscribeFromDeleteMessage = subscribeToNotifyRoom(`${roomId}/deleteMessage`, (event) => {
+			for (const deletions of pendingPages.current) {
+				deletions.push((message) => message._id === event._id);
+			}
 			mutateThreadMessagesInfiniteData(queryClient, currentQueryKey, (messages) => {
 				const index = messages.findIndex((m) => m._id === event._id);
 				if (index !== -1) {
@@ -70,6 +74,11 @@ export const useThreadMessagesQuery = (tmid: IThreadMainMessage['_id'], rid?: IR
 
 		const unsubscribeFromDeleteMessageBulk = subscribeToNotifyRoom(`${roomId}/deleteMessageBulk`, (bulkParams) => {
 			const matchDeleteCriteria = createDeleteCriteria(bulkParams);
+			if (!bulkParams.filesOnly) {
+				for (const deletions of pendingPages.current) {
+					deletions.push(matchDeleteCriteria);
+				}
+			}
 
 			mutateThreadMessagesInfiniteData(queryClient, currentQueryKey, (messages) => {
 				if (bulkParams.filesOnly) {
@@ -146,37 +155,36 @@ export const useThreadMessagesQuery = (tmid: IThreadMainMessage['_id'], rid?: IR
 	const query = useInfiniteQuery({
 		queryKey,
 		queryFn: async ({ pageParam: offset }) => {
-			if (offset === 0) {
-				void Promise.resolve(readThread({ tmid })).catch(() => undefined);
+			const deletions: ((message: IThreadMessage) => boolean)[] = [];
+			pendingPages.current.add(deletions);
+			try {
+				const { messages, total } = await getThreadMessages({
+					tmid,
+					offset,
+					count,
+					sort: JSON.stringify({ ts: -1 }),
+				});
+
+				let filtered = (await processMessages(filterThreadMessages(messages, tmid))) as IThreadMessage[];
+				if (offset === 0) {
+					// Stream updates can arrive during both the request and decryption.
+					const live = queryClient.getQueryData<ThreadMessagesInfiniteData>(queryKey);
+					filtered = mergeThreadMessages(live?.pages.at(-1)?.items ?? [], filtered);
+				}
+
+				if (offset === 0 && unprocessedReadMessagesEvent.current?.tmid === tmid) {
+					const { until } = unprocessedReadMessagesEvent.current;
+					unprocessedReadMessagesEvent.current = null;
+					filtered = markThreadMessagesAsRead(filtered, until);
+				}
+
+				return {
+					items: filtered.filter((message) => !deletions.some((matches) => matches(message))),
+					itemCount: total,
+				};
+			} finally {
+				pendingPages.current.delete(deletions);
 			}
-
-			const cachedData = offset === 0 ? queryClient.getQueryData<ThreadMessagesInfiniteData>(queryKey) : undefined;
-			const cachedMessages = cachedData?.pages.at(-1)?.items ?? [];
-
-			const { messages, total } = await getThreadMessages({
-				tmid,
-				offset,
-				count,
-				sort: JSON.stringify({ ts: -1 }),
-			});
-
-			let filtered = filterThreadMessages(messages, tmid);
-			if (offset === 0) {
-				filtered = mergeThreadMessages(cachedMessages, filtered);
-			}
-
-			if (offset === 0 && unprocessedReadMessagesEvent.current?.tmid === tmid) {
-				const { until } = unprocessedReadMessagesEvent.current;
-				unprocessedReadMessagesEvent.current = null;
-				filtered = markThreadMessagesAsRead(filtered, until);
-			}
-
-			const processed = (await processMessages(filtered)) as IThreadMessage[];
-
-			return {
-				items: processed,
-				itemCount: total,
-			};
 		},
 		initialPageParam: 0,
 		getNextPageParam: (lastPage, _allPages, lastPageParam) => {
@@ -212,6 +220,34 @@ export const useThreadMessagesQuery = (tmid: IThreadMainMessage['_id'], rid?: IR
 		},
 		refetchOnWindowFocus: false,
 	});
+
+	// Only acknowledge the latest page once this window can actually show it.
+	const latest = query.data?.messages.at(-1);
+	const visibleId = query.isSuccess && !query.hasNextPage && !latest?.temp ? (latest?._id ?? tmid) : undefined;
+	const acknowledged = useRef<string | undefined>(undefined);
+	useEffect(() => {
+		if (!visibleId) {
+			return;
+		}
+		const markVisible = () => {
+			if (document.hidden || !document.hasFocus() || acknowledged.current === visibleId) {
+				return;
+			}
+			acknowledged.current = visibleId;
+			void Promise.resolve(readThread({ tmid })).catch(() => {
+				if (acknowledged.current === visibleId) {
+					acknowledged.current = undefined;
+				}
+			});
+		};
+		markVisible();
+		window.addEventListener('focus', markVisible);
+		document.addEventListener('visibilitychange', markVisible);
+		return () => {
+			window.removeEventListener('focus', markVisible);
+			document.removeEventListener('visibilitychange', markVisible);
+		};
+	}, [readThread, tmid, visibleId]);
 
 	return { ...query, loadMessageAround, jumpToRecent };
 };
