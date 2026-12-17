@@ -1,11 +1,11 @@
 import { Box } from '@rocket.chat/fuselage';
-import type { CSSProperties, DragEvent } from 'react';
+import type { CSSProperties, DragEvent, PointerEvent } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TAB_BAR_HEIGHT } from './PaneGroup';
 import type { Bounds, Divider, Placement, VisibleGroup } from './layout';
-import { GROUP_DRAG_TYPE, VIEW_DRAG_TYPE } from './views';
+import { VIEW_DRAG_TYPE } from './views';
 import { roomCoordinator } from '../../../lib/rooms/roomCoordinator';
 import { Subscriptions } from '../../../stores';
 
@@ -41,11 +41,7 @@ export type Dragged = { views: string[]; active: string };
 
 const dropped = (event: DragEvent): Dragged | undefined => {
 	const active = event.dataTransfer.getData(VIEW_DRAG_TYPE) || roomFromHref(event.dataTransfer.getData('text/uri-list').split('\n')[0]);
-	if (!active) {
-		return undefined;
-	}
-	const group = event.dataTransfer.getData(GROUP_DRAG_TYPE);
-	return { views: group ? (JSON.parse(group) as string[]) : [active], active };
+	return active ? { views: [active], active } : undefined;
 };
 
 export type Drop =
@@ -55,8 +51,10 @@ export type Drop =
 
 const STRIP = 28;
 
-/** Which part of a pane a pointer is over: the tab bar or the middle makes a tab, an edge splits that side off. */
-const zoneOf = (event: DragEvent<HTMLElement>): Placement => {
+type DropEvent = DragEvent<HTMLElement> | PointerEvent<HTMLElement>;
+
+/** The tab bar or the middle makes a tab, an edge splits that side off. */
+const zoneOf = (event: DropEvent): Placement => {
 	const box = event.currentTarget.getBoundingClientRect();
 	if (event.clientY - box.top < TAB_BAR_HEIGHT) {
 		return 'tab';
@@ -141,6 +139,7 @@ const tabBarPreview: CSSProperties = {
 const rect = ({ x, y, width, height }: Bounds): CSSProperties => ({ position: 'absolute', left: x, top: y, width, height });
 
 type DropLayerProps = {
+	dragging: Dragged | 'native';
 	visible: VisibleGroup[];
 	dividers: Divider[];
 	size: { width: number; height: number };
@@ -148,28 +147,44 @@ type DropLayerProps = {
 };
 
 /** Targets that cover the workspace while a room is dragged: each pane, the gaps between panes and the outer edges. */
-const DropLayer = ({ visible, dividers, size, onDrop }: DropLayerProps) => {
+const DropLayer = ({ dragging, visible, dividers, size, onDrop }: DropLayerProps) => {
 	const { t } = useTranslation();
 	const [hover, setHover] = useState<Drop | undefined>();
 
-	const target = (drop: Drop) => ({
-		onDragOver: (event: DragEvent<HTMLElement>) => {
-			event.preventDefault();
-			event.dataTransfer.dropEffect = 'move';
-			const next = drop.kind === 'group' ? { ...drop, where: zoneOf(event) } : drop;
+	const target = (drop: Drop) => {
+		const at = (event: DropEvent): Drop => (drop.kind === 'group' ? { ...drop, where: zoneOf(event) } : drop);
+		const preview = (event: DropEvent) => {
+			const next = at(event);
 			setHover((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
-		},
-		onDragLeave: () => setHover(undefined),
-		onDrop: (event: DragEvent<HTMLElement>) => {
-			event.preventDefault();
-			const dragged = dropped(event);
-			const final = drop.kind === 'group' ? { ...drop, where: zoneOf(event) } : drop;
-			setHover(undefined);
-			if (dragged) {
-				onDrop(dragged, final);
-			}
-		},
-	});
+		};
+		const leave = () => setHover(undefined);
+		if (dragging !== 'native') {
+			return {
+				onPointerMove: preview,
+				onPointerLeave: leave,
+				onPointerUp: (event: PointerEvent<HTMLElement>) => {
+					if (event.isPrimary && event.button === 0) {
+						onDrop(dragging, at(event));
+					}
+				},
+			};
+		}
+		return {
+			onDragOver: (event: DragEvent<HTMLElement>) => {
+				event.preventDefault();
+				event.dataTransfer.dropEffect = 'move';
+				preview(event);
+			},
+			onDragLeave: leave,
+			onDrop: (event: DragEvent<HTMLElement>) => {
+				event.preventDefault();
+				const dragged = dropped(event);
+				if (dragged) {
+					onDrop(dragged, at(event));
+				}
+			},
+		};
+	};
 
 	// Where a new pane would land for a drop between panes or on an outer edge: a band the size of its future share.
 	const band = ((): { bounds: Bounds; label: string } | undefined => {
@@ -206,7 +221,7 @@ const DropLayer = ({ visible, dividers, size, onDrop }: DropLayerProps) => {
 	];
 
 	return (
-		<Box style={{ position: 'absolute', inset: 0, zIndex: 20 }}>
+		<Box style={{ position: 'absolute', inset: 0, zIndex: 20, cursor: 'grabbing', userSelect: 'none' }}>
 			{visible.map(({ group, bounds }) => {
 				const drop: Drop = { kind: 'group', groupId: group.id, beside: group.active, where: 'tab' };
 				const active = hover?.kind === 'group' && hover.groupId === group.id ? hover.where : undefined;

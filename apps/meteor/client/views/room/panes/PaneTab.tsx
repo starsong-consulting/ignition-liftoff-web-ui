@@ -1,9 +1,9 @@
 import { css } from '@rocket.chat/css-in-js';
 import { Box, IconButton } from '@rocket.chat/fuselage';
-import type { DragEvent, KeyboardEvent } from 'react';
+import type { KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { VIEW_DRAG_TYPE, parseView } from './views';
+import { parseView } from './views';
 import { getSubscriptionUnreadData } from '../../../../lib/getSubscriptionUnreadData';
 import { RoomIcon } from '../../../components/RoomIcon';
 import { TabGlyph } from '../../../components/RoomIcon/TabGlyph';
@@ -131,19 +131,13 @@ const PaneTab = ({ rid, active, onActivate, onClose }: TabProps) => {
 	const { t } = useTranslation();
 	const { room, name, unread, alert, mentioned, thread } = useTab(rid);
 
-	const handleDragStart = (event: DragEvent<HTMLElement>) => {
-		event.dataTransfer.setData(VIEW_DRAG_TYPE, rid);
-		event.dataTransfer.effectAllowed = 'move';
-	};
-
 	return (
 		<Box
 			role='tab'
 			tabIndex={active ? 0 : -1}
 			aria-selected={active}
-			draggable
+			data-pane-tab={rid}
 			className={tabStyle}
-			onDragStart={handleDragStart}
 			onClick={() => onActivate(rid)}
 			onKeyDown={(event: KeyboardEvent) => (event.key === 'Enter' || event.key === ' ') && onActivate(rid)}
 			title={name}

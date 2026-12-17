@@ -108,12 +108,17 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 	useEffect(() => () => publishPaneSummary(emptySummary), []);
 	useEffect(() => paneCommands.on('action', (action) => apply(action)), [apply]);
 
-	const [dragging, setDragging] = useState(false);
+	const [dragging, setDragging] = useState<Dragged | 'native'>();
 	useEffect(() => {
-		// The overlay covers the dragged element, and changing the page inside dragstart makes browsers cancel the drag.
+		let pending: number | undefined;
+		const stop = () => {
+			window.clearTimeout(pending);
+			setDragging(undefined);
+		};
+		// A native drag may end before the browser allows the overlay to cover its source.
 		const start = (event: DragEvent) => {
-			if (isRoomDrag(event)) {
-				window.setTimeout(() => setDragging(true), 0);
+			if (!event.defaultPrevented && isRoomDrag(event)) {
+				pending = window.setTimeout(() => setDragging('native'), 0);
 				return;
 			}
 
@@ -127,29 +132,35 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 				event.preventDefault();
 			}
 		};
-		const stop = () => setDragging(false);
-		// A dragged tab's element is gone by the time the drag ends, so no dragend arrives; pointer events only resume after it.
-		// A drop outside a pane would otherwise follow the dragged link away from the page.
-		const keep = (event: Event) => dragging && event.preventDefault();
-		window.addEventListener('dragstart', start);
-		window.addEventListener('dragend', stop);
-		window.addEventListener('drop', stop);
-		window.addEventListener('dragover', keep);
-		window.addEventListener('drop', keep);
-		window.addEventListener('pointermove', stop);
+		const controller = new AbortController();
+		const { signal } = controller;
+		window.addEventListener('dragstart', start, { signal });
+		window.addEventListener('dragend', stop, { signal });
+		window.addEventListener('drop', stop, { signal });
+		window.addEventListener('blur', stop, { signal });
+		window.addEventListener('pointerup', stop, { signal });
+		window.addEventListener('keydown', (event) => event.key === 'Escape' && stop(), { signal, capture: true });
+		if (dragging) {
+			window.addEventListener('pointerdown', stop, { signal, capture: true });
+			window.addEventListener('pointermove', (event) => !(event.buttons & 1) && stop(), { signal });
+			if (dragging === 'native') {
+				// A drop outside a pane must not follow the dragged link away from the page.
+				window.addEventListener('dragover', (event) => event.preventDefault(), { signal });
+				window.addEventListener('drop', (event) => event.preventDefault(), { signal });
+			} else {
+				window.addEventListener('pointercancel', stop, { signal });
+			}
+		}
 		return () => {
-			window.removeEventListener('pointermove', stop);
-			window.removeEventListener('dragstart', start);
-			window.removeEventListener('dragend', stop);
-			window.removeEventListener('drop', stop);
-			window.removeEventListener('dragover', keep);
-			window.removeEventListener('drop', keep);
+			window.clearTimeout(pending);
+			controller.abort();
 		};
 	}, [dragging]);
 
 	const actions: GroupActions = useMemo(
 		() => ({
 			onFocus: (rid) => apply({ type: 'focus', view: rid }),
+			onDrag: setDragging,
 			onClose: (views) => apply({ type: 'close', views }),
 			onSplit: (rid, where: Exclude<Placement, 'tab'>) => apply({ type: 'place', view: rid, beside: rid, where }),
 			onArrange: (mode) => apply({ type: 'arrange', mode }),
@@ -169,7 +180,7 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 		.sort((a, b) => a.view.localeCompare(b.view));
 
 	const handleDrop = ({ views, active }: Dragged, drop: Drop) => {
-		setDragging(false);
+		setDragging(undefined);
 		apply({ type: 'move', views, active, to: targetOf(drop) });
 	};
 
@@ -196,7 +207,9 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 			{projection?.dividers.map((divider) => (
 				<DividerHandle key={`${divider.split.id}:${divider.index}`} divider={divider} onResize={handleResize} />
 			))}
-			{projection && dragging && <DropLayer visible={projection.visible} dividers={projection.dividers} size={size} onDrop={handleDrop} />}
+			{projection && dragging && (
+				<DropLayer dragging={dragging} visible={projection.visible} dividers={projection.dividers} size={size} onDrop={handleDrop} />
+			)}
 			{!layout && (
 				<Box display='flex' width='full' height='full' alignItems='center' justifyContent='center' color='hint' fontScale='p2'>
 					{t('Panes_Empty')}

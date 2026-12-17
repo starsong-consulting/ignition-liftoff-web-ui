@@ -1,19 +1,20 @@
 import { css } from '@rocket.chat/css-in-js';
 import { Box, Icon } from '@rocket.chat/fuselage';
 import { GenericMenu } from '@rocket.chat/ui-client';
-import type { DragEvent } from 'react';
+import type { PointerEvent } from 'react';
 import { memo, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import type { Dragged } from './DropLayer';
 import PaneTab from './PaneTab';
 import { setOpenMode, useOpenMode } from './bus';
 import type { Arrangement, Group, Placement } from './layout';
-import { GROUP_DRAG_TYPE, VIEW_DRAG_TYPE } from './views';
 
 export const TAB_BAR_HEIGHT = 34;
 
 const tabBarStyle = css`
 	flex-shrink: 0;
+	user-select: none;
 	height: ${TAB_BAR_HEIGHT}px;
 	--pane-strip: color-mix(in srgb, var(--rcx-color-stroke-highlight) 8%, var(--rcx-color-surface-neutral));
 	background: var(--pane-strip);
@@ -32,6 +33,7 @@ const stripStyle = css`
 
 export type GroupActions = {
 	onFocus: (rid: string) => void;
+	onDrag: (dragged: Dragged) => void;
 	onClose: (rids: string[]) => void;
 	onSplit: (rid: string, where: Exclude<Placement, 'tab'>) => void;
 	onArrange: (mode: Arrangement) => void;
@@ -99,13 +101,31 @@ const PaneGroup = ({ group, focused, multiple, actions }: PaneGroupProps) => {
 		onClick: () => setOpenMode(mode),
 	}));
 
-	// Dragging the empty part of the bar carries every tab of the pane; a tab sets its own view.
-	const handleDragStart = (event: DragEvent<HTMLElement>) => {
-		if (!event.dataTransfer.types.includes(VIEW_DRAG_TYPE) && (event.target as Element).getAttribute?.('role') === 'tablist') {
-			event.dataTransfer.setData(VIEW_DRAG_TYPE, group.active);
-			event.dataTransfer.setData(GROUP_DRAG_TYPE, JSON.stringify(group.views));
-			event.dataTransfer.effectAllowed = 'move';
+	// Keep tab moves inside the workspace. Native drag sessions can stall input in the Windows webview.
+	const press = useRef<{ id: number; x: number; y: number; source: HTMLElement } | undefined>(undefined);
+	const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
+		if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) {
+			return;
 		}
+		if (!event.currentTarget.contains(event.target) || event.target.closest('button')) {
+			return;
+		}
+		const source = event.target.closest<HTMLElement>('[data-pane-tab]') ?? event.currentTarget;
+		source.setPointerCapture(event.pointerId);
+		press.current = { id: event.pointerId, x: event.clientX, y: event.clientY, source };
+	};
+	const handlePointerMove = (event: PointerEvent<HTMLElement>) => {
+		const start = press.current;
+		if (!start || start.id !== event.pointerId || !(event.buttons & 1)) {
+			return;
+		}
+		if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 5) {
+			return;
+		}
+		press.current = undefined;
+		start.source.releasePointerCapture(start.id);
+		const view = start.source.dataset.paneTab;
+		actions.onDrag(view ? { views: [view], active: view } : { views: group.views, active: group.active });
 	};
 
 	return (
@@ -115,11 +135,21 @@ const PaneGroup = ({ group, focused, multiple, actions }: PaneGroupProps) => {
 			width='full'
 			minWidth={0}
 			onPointerDownCapture={() => !focused && onFocus(group.active)}
-			onDragStart={handleDragStart}
 			data-pane-group={group.id}
 			data-pane-focused={focused}
 		>
-			<Box role='tablist' draggable display='flex' alignItems='flex-start' className={tabBarStyle}>
+			<Box
+				role='tablist'
+				display='flex'
+				alignItems='flex-start'
+				className={tabBarStyle}
+				onPointerDown={handlePointerDown}
+				onPointerMove={handlePointerMove}
+				onLostPointerCapture={() => {
+					press.current = undefined;
+				}}
+				onDragStart={(event) => event.preventDefault()}
+			>
 				<Box
 					ref={strip}
 					display='flex'

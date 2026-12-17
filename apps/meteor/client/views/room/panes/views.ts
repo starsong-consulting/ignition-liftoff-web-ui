@@ -1,6 +1,4 @@
 export const VIEW_DRAG_TYPE = 'application/x-rocketchat-pane-view';
-/** Set as well as the view type when a whole tab group is dragged: the views of the group, as JSON. */
-export const GROUP_DRAG_TYPE = 'application/x-rocketchat-pane-group';
 
 /** A pane shows a room, or one thread of a room; a thread's view id carries both ids. */
 const THREAD_PREFIX = 'thread:';
