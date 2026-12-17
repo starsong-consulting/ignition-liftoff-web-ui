@@ -3,7 +3,6 @@ import { useStableCallback } from '@rocket.chat/fuselage-hooks';
 import { useUser } from '@rocket.chat/ui-contexts';
 
 import { useNotification } from '../../../../hooks/notification/useNotification';
-import { RoomManager } from '../../../../lib/RoomManager';
 import { e2e } from '../../../../lib/e2ee';
 import { getAvatarAsPng } from '../../../../lib/utils/getAvatarAsPng';
 
@@ -12,12 +11,6 @@ export const useDesktopNotification = () => {
 	const notify = useNotification();
 
 	const notifyDesktop = useStableCallback(async (notification: INotificationDesktop) => {
-		if (
-			notification.payload.rid === RoomManager.opened &&
-			(typeof window.document.hasFocus === 'function' ? window.document.hasFocus() : undefined)
-		) {
-			return;
-		}
 		if (user?.status === 'busy') {
 			return;
 		}

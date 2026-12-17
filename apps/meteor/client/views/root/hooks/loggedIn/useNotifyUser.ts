@@ -12,9 +12,12 @@ import { queryClient } from '../../../../lib/queryClient';
 import { roomsQueryKeys } from '../../../../lib/queryKeys';
 import { fireGlobalEvent } from '../../../../lib/utils/fireGlobalEvent';
 import { upsertThreadMessageInCache } from '../../../../lib/utils/threadMessageUtils';
+import { usePaneSummary } from '../../../room/panes/bus';
+import { parseView } from '../../../room/panes/views';
 
 export const useNotifyUser = (user: IUser) => {
 	const router = useRouter();
+	const { focused } = usePaneSummary();
 	const isLayoutEmbedded = useEmbeddedLayout();
 	const notifyUserStream = useStream('notify-user');
 	const muteFocusedConversations = useUserPreference('muteFocusedConversations');
@@ -51,7 +54,8 @@ export const useNotifyUser = (user: IUser) => {
 				})
 				.catch((error) => console.warn('Failed to retrieve notified message', error));
 		}
-		const messageIsInOpenedRoom = openedRoomId === rid;
+		const active = focused ? parseView(focused) : { rid: openedRoomId, tmid: undefined };
+		const messageIsInOpenedRoom = active.rid === rid && (!active.tmid || active.tmid === notification.payload.tmid);
 
 		fireGlobalEvent('notification', {
 			notification,

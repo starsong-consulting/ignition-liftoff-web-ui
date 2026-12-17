@@ -109,8 +109,8 @@ const Workspace = ({ type, reference }: WorkspaceProps) => {
 	const paneCount = projection?.visible.length ?? 0;
 	useEffect(() => {
 		const openViews = new Set(allViews(layout));
-		publishPaneSummary({ views: openViews.size, panes: paneCount, openViews });
-	}, [layout, paneCount]);
+		publishPaneSummary({ focused, views: openViews.size, panes: paneCount, openViews });
+	}, [focused, layout, paneCount]);
 	useEffect(() => () => publishPaneSummary(emptySummary), []);
 	useEffect(() => paneCommands.on('action', (action) => apply(action)), [apply]);
 
