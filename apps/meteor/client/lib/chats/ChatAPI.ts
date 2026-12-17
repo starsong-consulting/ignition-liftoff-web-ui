@@ -177,7 +177,7 @@ export type ChatAPI = {
 			message: Pick<IMessage, '_id' | 't'> & Partial<Omit<IMessage, '_id' | 't'>>,
 			previewUrls?: string[],
 		) => Promise<boolean>;
-		readonly processMessageUploads: (message: IMessage) => Promise<boolean>;
+		readonly processMessageUploads: (message: IMessage) => Promise<boolean | 'cancelled'>;
 		readonly processSetReaction: (message: Pick<IMessage, 'msg'>) => Promise<boolean>;
 		readonly requestMessageDeletion: (message: IMessage) => Promise<void>;
 		readonly replyBroadcast: (message: IMessage) => Promise<void>;

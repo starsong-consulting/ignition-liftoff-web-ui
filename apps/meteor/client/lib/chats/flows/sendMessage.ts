@@ -65,7 +65,7 @@ const process = async (
 	mid: string | undefined,
 	previewUrls?: string[],
 	isSlashCommandAllowed?: boolean,
-): Promise<void> => {
+): Promise<void | 'cancelled'> => {
 	const { composer } = chat;
 	const originalText = composer?.text ?? message.msg;
 	if (await processSetReaction(chat, message)) {
@@ -80,9 +80,9 @@ const process = async (
 		return;
 	}
 
-	if (await processMessageUploads(chat, message)) {
-		chat.composer?.clear();
-		return;
+	const upload = await processMessageUploads(chat, message);
+	if (upload) {
+		return upload === 'cancelled' ? 'cancelled' : undefined;
 	}
 
 	message = (await onClientBeforeSendMessage({ ...message, isEditing: !!mid })) as IMessage & { isEditing?: boolean };
@@ -172,7 +172,9 @@ export const sendMessage = async (
 			if (mid === chat.currentEditingMessage.getMID()) {
 				chat.composer?.dismissAllQuotedMessages();
 			}
-			await process(chat, message, mid, previewUrls, isSlashCommandAllowed);
+			if ((await process(chat, message, mid, previewUrls, isSlashCommandAllowed)) === 'cancelled') {
+				return false;
+			}
 			await afterSendMessageCallback(message, message.rid);
 		} catch (error) {
 			dispatchToastMessage({ type: 'error', message: error });

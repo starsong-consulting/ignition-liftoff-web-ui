@@ -6,7 +6,6 @@ import { getFileExtension } from '../../../../lib/utils/getFileExtension';
 import { sdk } from '../../SDKClient';
 import { e2e } from '../../e2ee/rocketchat.e2e';
 import type { E2ERoom } from '../../e2ee/rocketchat.e2e.room';
-import { dispatchToastMessage } from '../../toast';
 import type { ChatAPI, UploadsAPI } from '../ChatAPI';
 import { isEncryptedUpload, type EncryptedUpload } from '../Upload';
 
@@ -91,7 +90,7 @@ const getEncryptedContent = async (filesToUpload: readonly EncryptedUpload[], e2
 	});
 };
 
-async function continueSendingMessage(store: UploadsAPI, message: IMessage) {
+async function continueSendingMessage(store: UploadsAPI, message: IMessage, onCaptionSent: () => void): Promise<boolean | 'cancelled'> {
 	const { msg, rid, tmid } = message;
 	const e2eRoom = await e2e.getInstanceByRoomId(rid);
 	const shouldConvertSentMessages = await e2eRoom?.shouldConvertSentMessages({ msg });
@@ -145,14 +144,18 @@ async function continueSendingMessage(store: UploadsAPI, message: IMessage) {
 		confirmFilesQueue.push({ _id: upload.id, name: upload.file.name, content: fileContent, composedMessage });
 	}
 
+	if (!confirmFilesQueue.length) {
+		return 'cancelled';
+	}
 	try {
 		store.setProcessingUploads(true);
 		for (const fileToConfirm of confirmFilesQueue) {
 			await sdk.rest.post(`/v1/rooms.mediaConfirm/${rid}/${fileToConfirm._id}`, fileToConfirm.composedMessage);
 			store.removeUpload(fileToConfirm._id);
+			if (fileToConfirm === confirmFilesQueue[0]) {
+				onCaptionSent();
+			}
 		}
-	} catch (error: unknown) {
-		dispatchToastMessage({ type: 'error', message: error });
 	} finally {
 		store.setProcessingUploads(false);
 	}
@@ -160,8 +163,15 @@ async function continueSendingMessage(store: UploadsAPI, message: IMessage) {
 	return true;
 }
 
-export const processMessageUploads = async (chat: ChatAPI, message: IMessage): Promise<boolean> => {
-	const store = chat.composer?.uploads;
+export const processMessageUploads = async (chat: ChatAPI, message: IMessage): Promise<boolean | 'cancelled'> => {
+	const { composer } = chat;
+	const store = composer?.uploads;
+	const caption = composer?.text;
+	const onCaptionSent = () => {
+		if (composer && composer === chat.composer && composer.text === caption) {
+			composer.clear();
+		}
+	};
 
 	if (!store) {
 		return false;
@@ -176,7 +186,7 @@ export const processMessageUploads = async (chat: ChatAPI, message: IMessage): P
 	const failedUploads = filesToUpload.filter((upload) => upload.error);
 
 	if (!failedUploads.length) {
-		return continueSendingMessage(store, message);
+		return continueSendingMessage(store, message, onCaptionSent);
 	}
 
 	const allUploadsFailed = failedUploads.length === filesToUpload.length;
@@ -194,6 +204,7 @@ export const processMessageUploads = async (chat: ChatAPI, message: IMessage): P
 					title: t('Warning'),
 					confirmText: t('Ok'),
 					onConfirm: () => {
+						resolve('cancelled');
 						imperativeModal.close();
 					},
 				}),
@@ -202,15 +213,17 @@ export const processMessageUploads = async (chat: ChatAPI, message: IMessage): P
 					confirmText: t('Send_anyway'),
 					cancelText: t('Cancel'),
 					onConfirm: () => {
-						imperativeModal.close();
 						failedUploads.forEach((upload) => store.removeUpload(upload.id));
-						resolve(continueSendingMessage(store, message));
+						resolve(continueSendingMessage(store, message, onCaptionSent));
+						imperativeModal.close();
 					},
 					onCancel: () => {
+						resolve('cancelled');
 						imperativeModal.close();
 					},
 				}),
 				onClose: () => {
+					resolve('cancelled');
 					imperativeModal.close();
 				},
 			},
